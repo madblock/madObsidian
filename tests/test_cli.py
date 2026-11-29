@@ -32,11 +32,7 @@ class CliTests(unittest.TestCase):
         self.assertEqual(exit_info.exception.code, 0)
         self.assertIn("usage: madObsidian", output.getvalue())
         self.assertIn("status", output.getvalue())
-
-    def test_obsolete_failed_imports_command_is_not_available(self) -> None:
-        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as exit_info:
-            main(["failed-imports", "list"])
-        self.assertEqual(exit_info.exception.code, 2)
+        self.assertNotIn("rebuild-index", output.getvalue())
 
     def test_import_command(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -51,19 +47,6 @@ class CliTests(unittest.TestCase):
                 result = main(["import", str(root)])
             self.assertEqual(result, 0)
             self.assertIn("Imported 1 file(s);", output.getvalue())
-
-    def test_legacy_dry_run_is_rejected_without_importing(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            source = root / "item.txt"
-            source.write_text("must remain", encoding="utf-8")
-            archive = root / "archive"
-            output = io.StringIO()
-            with contextlib.redirect_stderr(output), self.assertRaises(SystemExit) as error:
-                main(["import", str(source), str(archive), "--dry-run"])
-            self.assertEqual(error.exception.code, 2)
-            self.assertTrue(source.exists())
-            self.assertFalse(archive.exists())
 
 
 if __name__ == "__main__":

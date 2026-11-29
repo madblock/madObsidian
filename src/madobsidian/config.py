@@ -16,8 +16,8 @@ _BUNDLED_FONT = Path(__file__).parent / "assets" / "DejaVuSans.ttf"
 _SECTIONS = {"general", "images", "videos", "watermark", "tools"}
 _OPTIONS = {
     "general": {"incoming_directory", "objects_directory", "small_file_threshold_bytes", "allow_unrelated_syncthing_conflicts"},
-    "images": {"max_dimension", "format", "quality", "method"},
-    "videos": {"max_dimension", "format", "video_codec", "video_crf", "preset", "audio_codec"},
+    "images": {"max_dimension", "quality", "method"},
+    "videos": {"max_dimension", "video_crf", "preset"},
     "watermark": {"enabled", "font", "font_size", "opacity", "position", "margin"},
     "tools": {"ffmpeg", "ffprobe"},
 }
@@ -38,7 +38,6 @@ class GeneralConfig:
 @dataclass(frozen=True)
 class ImageConfig:
     max_dimension: int = 960
-    format: str = "webp"
     quality: int = 85
     method: int = 6
 
@@ -46,11 +45,8 @@ class ImageConfig:
 @dataclass(frozen=True)
 class VideoConfig:
     max_dimension: int = 400
-    format: str = "mp4"
-    video_codec: str = "libx264"
     video_crf: int = 25
     preset: str = "medium"
-    audio_codec: str = "aac"
 
 
 @dataclass(frozen=True)
@@ -219,19 +215,15 @@ def load_config(path: str | Path | None = None) -> AppConfig:
     )
     images = ImageConfig(
         max_dimension=_integer(parser, config_path, "images", "max_dimension", 960, 1, 16_384),
-        format=_choice(parser, config_path, "images", "format", "webp", {"webp"}),
         quality=_integer(parser, config_path, "images", "quality", 85, 1, 100),
         method=_integer(parser, config_path, "images", "method", 6, 0, 6),
     )
     videos = VideoConfig(
         max_dimension=_integer(parser, config_path, "videos", "max_dimension", 400, 2, 16_384),
-        format=_choice(parser, config_path, "videos", "format", "mp4", {"mp4"}),
-        video_codec=_choice(parser, config_path, "videos", "video_codec", "libx264", {"libx264"}),
         video_crf=_integer(parser, config_path, "videos", "video_crf", 25, 0, 51),
         preset=_choice(parser, config_path, "videos", "preset", "medium", {
             "ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow",
         }),
-        audio_codec=_choice(parser, config_path, "videos", "audio_codec", "aac", {"aac"}),
     )
     watermark_enabled = _boolean(parser, config_path, "watermark", "enabled", True)
     font_value = parser.get("watermark", "font", fallback="bundled").strip()

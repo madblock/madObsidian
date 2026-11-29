@@ -22,10 +22,10 @@ def _import_worker(vault_text: str, barrier, results) -> None:
 
 
 def _maintenance_worker(operation, vault, started, finished):
-    from madobsidian.archive import rebuild_index, scan_archive
+    from madobsidian.archive import scan_archive
     from madobsidian.importer import recover_transactions
     started.set()
-    {"verify": scan_archive, "rebuild": rebuild_index, "recover": recover_transactions}[operation](vault)
+    {"verify": scan_archive, "recover": recover_transactions}[operation](vault)
     finished.set()
 
 
@@ -35,7 +35,7 @@ class ImportLockTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             vault = Path(directory) / "vault"
             (vault / "objects").mkdir(parents=True)
-            for operation in ("verify", "rebuild", "recover"):
+            for operation in ("verify", "recover"):
                 started, finished = context.Event(), context.Event()
                 proc = context.Process(target=_maintenance_worker, args=(operation, vault, started, finished))
                 with self.subTest(operation=operation):

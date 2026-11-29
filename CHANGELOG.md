@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Removed the archive index and its rebuild command. Verification now checks each UUID object's recorded original path and preview independently of the current import threshold. Status omits index diagnostics.
+- Removed the fixed image format, video container and codec settings from the INI. Previews continue to use WebP and H.264/AAC MP4.
+
 - Updated the engineering documentation for one trusted user and one vault across four devices. Approved a simpler archive, recovery and synchronization model and future authenticated original retrieval. This checkpoint changes documentation only.
 
 ## 0.3.0 development — 2026-11-25 to 2026-11-26

@@ -36,7 +36,7 @@ class ImportMetadata:
     size_bytes: int
     sha256: str
     imported_at: str
-    original_path: str = ""
+    original_path: str
 
 
 @dataclass(frozen=True)
@@ -860,10 +860,10 @@ def _managed_conflict(path: Path, root: Path, incoming: Path, objects: Path) -> 
             return True
         if original_name and directory.is_relative_to(original):
             return True
-    if original in (root / "index.json", exclusion_path(root)):
+    if original == exclusion_path(root):
         return True
     if (original.parent == root and original.suffix == ".tmp"
-            and original.name.startswith((".index-incomplete-", ".exclusions-"))):
+            and original.name.startswith(".exclusions-")):
         return True
     if original.name.casefold().endswith(".md.madobsidian-tmp"):
         return True

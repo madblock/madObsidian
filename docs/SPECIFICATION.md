@@ -1,6 +1,6 @@
 # madObsidian specification
 
-This document defines the approved target for one trusted user with one vault. The existing CLI already imports referenced media and produces previews. Archive simplification, new recovery and conflict behavior, retrieval services and the plugin are pending. Consult the [progress record](PROGRESS.md) for implementation status and the [README](../README.md) for commands supported today.
+This document defines the approved target for one trusted user with one vault. The existing CLI already imports referenced media and produces previews. The CLI verifies UUID objects directly. New recovery and conflict behavior, retrieval services and the plugin are pending. Consult the [progress record](PROGRESS.md) for implementation status and the [README](../README.md) for commands supported today.
 
 ## Operating model
 
@@ -22,14 +22,14 @@ Only one device imports at a time. Let synchronization converge before switching
 
 ## Objects, links and configuration
 
-Look up a canonical UUID directly under the configured objects directory. Its `metadata.json` is authoritative and identifies the original's object-relative path, filename, size in bytes and SHA-256. Retain portable storage names and the import timestamp. The object directory and metadata suffice for UUID resolution. The target removes the global `index.json`, `rebuild-index` and support for older layouts. An explicit read-only `verify` inspects the archive on demand.
+Resolve a known UUID at `<objects_directory>/<uuid>/metadata.json`. The required `original_path` is exactly `shared/<original_filename>` or `originals/<original_filename>` within that object. Metadata also records the original size, SHA-256, extension, MIME type and import timestamp. The threshold selects storage at import. A later threshold change leaves the stored path and preview requirement valid. An explicit read-only `verify` checks objects on permanent archive hosts.
 
 | Original size | Object contents under `objects/<uuid>/` | Note reference |
 | --- | --- | --- |
 | Below threshold | `metadata.json` and `shared/<filename>` | Link or embed the shared original. |
 | At or above threshold | `metadata.json`, `originals/<filename>` and `previews/preview.webp` or `previews/preview.mp4` | Display or link the preview and provide a stable `madobsidian://UUID` link to the original. |
 
-Keep the Incoming fallback and objects path, small-file threshold, image and video dimensions, WebP quality and method, video CRF and preset, watermark settings and useful FFmpeg/FFprobe executable overrides. Keep Obsidian's in-vault attachment folder precedence. Use constants for the supported formats and codecs. Remove obsolete compatibility settings and `allow_unrelated_syncthing_conflicts`. Report misconfiguration in terms of the setting the user can fix.
+Keep the Incoming fallback and objects path, small-file threshold, image and video dimensions, WebP quality and method, video CRF and preset, watermark settings and useful FFmpeg/FFprobe executable overrides. Keep Obsidian's in-vault attachment folder precedence. WebP, MP4, H.264 and AAC are fixed. Task 5 removes the current `allow_unrelated_syncthing_conflicts` switch. Report misconfiguration in terms of the setting the user can fix.
 
 ## Import selection and Markdown
 

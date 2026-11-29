@@ -62,8 +62,10 @@ class FrameTimeline:
 
 def is_video_candidate(filename: str, size_bytes: int, threshold_bytes: int = DEFAULT_CONFIG.general.small_file_threshold_bytes) -> bool:
     """Check the threshold and both MIME and extension-based video hints."""
-    if size_bytes < threshold_bytes:
-        return False
+    return size_bytes >= threshold_bytes and is_video_filename(filename)
+
+
+def is_video_filename(filename: str) -> bool:
     mime_type, _ = mimetypes.guess_type(filename)
     return bool(mime_type and mime_type.startswith("video/")) or Path(filename).suffix.casefold() in VIDEO_EXTENSIONS
 
@@ -351,9 +353,8 @@ def _check_output(
     streams = tuple(result.get("streams", ()))
     videos = [stream for stream in streams if stream.get("codec_type") == "video"]
     audios = [stream for stream in streams if stream.get("codec_type") == "audio"]
-    codec_name = {"libx264": "h264"}.get(video_config.video_codec, video_config.video_codec)
-    if not videos or videos[0].get("codec_name") != codec_name:
-        raise VideoPreviewError(f"Generated preview does not contain {codec_name} video")
+    if not videos or videos[0].get("codec_name") != "h264":
+        raise VideoPreviewError("Generated preview does not contain H.264 video")
     output_video = videos[0]
     if (int(output_video.get("width", 0)), int(output_video.get("height", 0))) != dimensions:
         raise VideoPreviewError("Generated preview dimensions do not match the requested scale")
@@ -362,8 +363,8 @@ def _check_output(
     if source_info.audio is None:
         if audios:
             raise VideoPreviewError("Generated silent-video preview unexpectedly contains audio")
-    elif not audios or audios[0].get("codec_name") != video_config.audio_codec:
-        raise VideoPreviewError(f"Generated preview is missing the first {video_config.audio_codec} audio stream")
+    elif not audios or audios[0].get("codec_name") != "aac":
+        raise VideoPreviewError("Generated preview is missing the first AAC audio stream")
 
     output_tb = _as_fraction(output_video.get("time_base"))
     if output_tb is None:
@@ -473,7 +474,7 @@ def generate_video_preview(
         f"pad={canvas_width}:{canvas_height}:(ow-iw)/2:(oh-ih)/2:color=black[main]"
     )
     preview_directory.mkdir(parents=True, exist_ok=True)
-    final_path = preview_directory / f"preview.{video_settings.format}"
+    final_path = preview_directory / "preview.mp4"
     time_base = encoder_time_base or f"{info.video_time_base.numerator}:{info.video_time_base.denominator}"
     try:
         with tempfile.TemporaryDirectory(prefix=".video-work-", dir=preview_directory.parent) as work:
@@ -498,7 +499,7 @@ def generate_video_preview(
                 )
             else:
                 video_filter = video_filter_base + ";[main]format=yuv420p[vout]"
-            output_path = work_dir / f"preview.{video_settings.format}"
+            output_path = work_dir / "preview.mp4"
             command = [
                 ffmpeg,
                 "-hide_banner", "-nostdin", "-y",
@@ -515,10 +516,10 @@ def generate_video_preview(
                 "-filter_complex", video_filter, "-map", "[vout]", "-map", "0:a:0?",
                 "-fps_mode:v", "passthrough",
                 "-enc_time_base:v", time_base,
-                "-c:v", video_settings.video_codec, "-preset", video_settings.preset, "-bf", "0", "-crf", str(video_settings.video_crf),
-                "-c:a", video_settings.audio_codec, "-b:a", "128k",
+                "-c:v", "libx264", "-preset", video_settings.preset, "-bf", "0", "-crf", str(video_settings.video_crf),
+                "-c:a", "aac", "-b:a", "128k",
                 "-movflags", "+faststart",
-                "-f", video_settings.format,
+                "-f", "mp4",
                 str(output_path),
             ])
             try:

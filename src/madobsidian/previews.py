@@ -127,12 +127,12 @@ def generate_preview(
             )
             watermarked = _watermark(preview, watermark_text, watermark_config) if watermark_config.enabled else preview
             preview_directory.mkdir(parents=True, exist_ok=True)
-            preview_path = preview_directory / f"preview.{image_config.format}"
+            preview_path = preview_directory / "preview.webp"
             if has_transparency:
-                watermarked.save(preview_path, format=image_config.format.upper(), lossless=True, method=image_config.method)
+                watermarked.save(preview_path, format="WEBP", lossless=True, method=image_config.method)
             else:
                 watermarked.convert("RGB").save(
-                    preview_path, format=image_config.format.upper(), quality=image_config.quality, method=image_config.method
+                    preview_path, format="WEBP", quality=image_config.quality, method=image_config.method
                 )
             return preview_path
     except Exception as error:

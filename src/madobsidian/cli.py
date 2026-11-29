@@ -2,13 +2,12 @@
 
 import argparse
 import difflib
-import json
 import os
 import sys
 from pathlib import Path
 
 from madobsidian import __version__
-from madobsidian.archive import ArchiveError, rebuild_index, scan_archive
+from madobsidian.archive import scan_archive
 from madobsidian.config import ConfigError, load_config, resolve_incoming, resolve_vault_directory
 from madobsidian.exclusions import exclusion_path, load_exclusions
 from madobsidian.video_previews import _executable
@@ -37,9 +36,6 @@ def build_parser() -> argparse.ArgumentParser:
     verify_parser = subparsers.add_parser("verify", help="Verify archive objects against their metadata.")
     verify_parser.add_argument("archive", type=Path, help="The archive directory.")
     verify_parser.add_argument("--config", type=Path, help="INI processing configuration file.")
-    rebuild_parser = subparsers.add_parser("rebuild-index", help="Rebuild the archive index from object metadata.")
-    rebuild_parser.add_argument("archive", type=Path, help="The archive directory.")
-    rebuild_parser.add_argument("--config", type=Path, help="INI processing configuration file.")
     return parser
 
 
@@ -70,23 +66,6 @@ def _status(vault: Path | None, config_path: Path | None) -> int:
             warnings.append(str(error))
         objects = resolve_vault_directory(root, config.general.objects_directory)
         print("Archive:", objects, "(present)" if objects.is_dir() else "(missing)")
-        index = root / "index.json"
-        health = "missing"
-        if index.is_symlink():
-            health = "unsafe symbolic link"
-        elif index.is_file():
-            if index.stat().st_size <= 1024 * 1024:
-                try:
-                    with index.open("rb") as stream:
-                        data = json.loads(stream.read(1024 * 1024 + 1))
-                    health = ("readable" if isinstance(data, dict) and data.get("version") == 1
-                              and isinstance(data.get("objects"), list) else "unexpected format")
-                except (OSError, ValueError, RecursionError) as error:
-                    health = "unreadable"
-                    warnings.append(f"{index}: {error}")
-            else:
-                health = "present (exceeds diagnostic read limit)"
-        print("Index:", health)
         pending = 0
         truncated = False
         if objects.is_dir():
@@ -166,29 +145,21 @@ def main(argv: list[str] | None = None) -> int:
         except (ConfigError, ImportError, OSError) as error:
             print(f"Import failed: {error}", file=sys.stderr)
             return 1
-    if args.command in {"verify", "rebuild-index"}:
+    if args.command == "verify":
         try:
             config = load_config(args.config)
-            options = {"objects_directory": config.general.objects_directory,
-                       "small_file_threshold_bytes": config.general.small_file_threshold_bytes,
-                       "tools": config.tools}
-            report = scan_archive(args.archive, **options) if args.command == "verify" else rebuild_index(args.archive, **options)
-        except (ConfigError, ArchiveError, OSError) as error:
+            report = scan_archive(args.archive, objects_directory=config.general.objects_directory, tools=config.tools)
+        except (ConfigError, OSError) as error:
             print(f"Archive operation failed: {error}", file=sys.stderr)
             return 1
         for problem in report.problems:
             print(f"Problem: {problem}", file=sys.stderr)
         for obj in report.objects:
-            print(f"Valid: {obj.metadata['id']}  {obj.metadata['original_filename']}")
+            print(f"Valid: {obj['id']}  {obj['original_filename']}")
         if report.problems:
             print("Local archive verification incomplete.", file=sys.stderr)
-            if args.command == "rebuild-index":
-                print("Index was not replaced because archive problems were found.", file=sys.stderr)
             return 1
-        if args.command == "verify":
-            print(f"Verified {len(report.objects)} object(s); no problems found.")
-        else:
-            print(f"Rebuilt index with {len(report.objects)} object(s).")
+        print(f"Verified {len(report.objects)} object(s); no problems found.")
         return 0
 
     # With no subcommand, argparse has already displayed help only when asked.

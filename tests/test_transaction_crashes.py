@@ -23,15 +23,6 @@ def worker(vault, operation, point):
         os.link = no_links
     if operation == "import":
         importer.import_vault(vault)
-    elif operation == "index":
-        from madobsidian.archive import rebuild_index
-        replace = os.replace
-        def publish(src, dst):
-            interrupt("index_prepared")
-            replace(src, dst)
-            interrupt("index_replaced")
-        os.replace = publish
-        rebuild_index(vault)
     else:
         importer.recover_transactions(vault)
 
@@ -125,28 +116,6 @@ class TransactionCrashTests(unittest.TestCase):
         for point, published in (("source_moved", False), ("object_published", True), ("note_updated", True)):
             with self.subTest(point=point):
                 self.exercise(point, rename=True, published=published)
-
-    def test_disposable_index_publication(self):
-        for point in ("index_prepared", "index_replaced"):
-            with self.subTest(point=point), tempfile.TemporaryDirectory() as directory:
-                vault = Path(directory) / "vault"
-                (vault / "Incoming").mkdir(parents=True)
-                (vault / "Incoming" / "p.png").write_bytes(b"index fixture")
-                note = vault / "p.md"
-                note.write_text("[[p.png]]")
-                row, = importer.import_vault(vault)
-                index = vault / "index.json"
-                index.write_bytes(b"old index")
-                args = [sys.executable, __file__, str(vault)]
-                self.assertEqual(subprocess.run(args + ["index", point], timeout=30).returncode, 83)
-                self.assertEqual(index.read_bytes() == b"old index", point == "index_prepared")
-                for _ in range(2):
-                    subprocess.run(args + ["recover", ""], check=True, timeout=30)
-                    subprocess.run(args + ["index", ""], check=True, timeout=30)
-                    self.assertEqual(json.loads(index.read_bytes())["objects"][0]["path"], row["target"])
-                    self.assertEqual((vault / row["target"]).read_bytes(), b"index fixture")
-                    self.assertEqual(note.read_text(), f"[[{row['target']}]]")
-                    self.assertFalse(list(vault.rglob("transaction.json")))
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ These are outcomes for the approved design. Apply each to the task that delivers
 ## Media and verification
 
 - Image previews respect orientation, dimension limits and transparency. Video previews preserve full duration, orientation, variable timing and A/V synchronization, including delayed audio and silent sources. Exercise representative real encodes on Windows and Pi.
-- A successful encode, nonempty output and lightweight stream checks suffice for normal video import. Explicit read-only verification detects a changed original and a missing required preview using the UUID directory and metadata. Report verification problems without changing archive contents.
+- A successful encode, nonempty output and lightweight stream checks suffice for normal video import. On a permanent archive host, read-only verification detects a changed or missing original and a missing required preview using the UUID directory and its required `original_path`. A later change to the import threshold preserves both the recorded storage path and preview requirement. Report verification problems without changing archive contents.
 
 ## Deployment and future retrieval
 

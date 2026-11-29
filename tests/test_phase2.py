@@ -7,7 +7,6 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from madobsidian.archive import rebuild_index
 from madobsidian.cli import main
 from madobsidian.config import ConfigError, DEFAULT_CONFIG, resolve_incoming
 from madobsidian.exclusions import append_exclusion, exclusion_path
@@ -33,6 +32,7 @@ class PhaseTwoTests(unittest.TestCase):
         with contextlib.redirect_stdout(output):
             self.assertEqual(main(["status", str(self.vault)]), 0)
         self.assertIn("Attachments (missing)", output.getvalue())
+        self.assertNotIn("Index:", output.getvalue())
         self.assertEqual(list(self.vault.parent.rglob("*")), before)
         for dry_run in (True, False):
             self.assertEqual(import_vault(self.vault, dry_run=dry_run), [])
@@ -118,14 +118,3 @@ class PhaseTwoTests(unittest.TestCase):
         self.assertIn("_~", target.name)
         self.assertEqual(target.read_bytes(), b"A")
         self.assertTrue((incoming / "B" / "LEAF.png").exists())
-
-    def test_incomplete_scan_preserves_index(self):
-        objects = self.vault / "objects"
-        objects.mkdir()
-        (objects / ".syncthing.metadata.json.tmp").write_bytes(b"partial")
-        index = self.vault / "index.json"
-        index.write_bytes(b"previous index")
-        for limit in (0, 100):
-            with mock.patch("madobsidian.archive.MAX_OBJECTS", limit):
-                self.assertFalse(rebuild_index(self.vault).complete)
-            self.assertEqual(index.read_bytes(), b"previous index")

@@ -30,13 +30,12 @@ madObsidian status [<vault>] [--config <ini>]
 madObsidian import <vault> --dry-run [--config <ini>]
 madObsidian import <vault> [--config <ini>]
 madObsidian verify <vault-or-archive-root> [--config <ini>]
-madObsidian rebuild-index <vault-or-archive-root> [--config <ini>]
 ```
 
 1. Use `status` to check the resolved attachment folder, archive directory, media tools, pending recovery count and exclusions.
 2. Use `import <vault> --dry-run` to see candidates, proposed note diffs and pending recoveries. The real import moves originals, generates required previews and updates matching links. Keep Incoming and the object directory on the same filesystem.
 3. Check the summary and the local `import.log` beside the vault for failures. After a failed import, look up the Incoming-relative path in the vault's **current** `madobsidian_exclusions.ini`. Fix the cause and remove its matching entry under `[ignore]` to allow a retry. For an ambiguous basename, qualify the note link first. If recovery reports inconsistent files, retain the original and journal for inspection.
-4. Run `verify` on a permanent full-archive device to compare originals against metadata and inspect previews. Pass the directory containing the configured objects directory and use the same configuration as import. The current optional `rebuild-index` command writes `index.json` after a clean scan. The approved design retires that command.
+4. Run `verify` on Windows or the Pi, where permanent originals are present. Pass the vault or archive root and use `--config` if the objects directory or media tools are customized. Verification reads each UUID's `metadata.json`, follows `original_path`, and checks the original's size, SHA-256 and required preview. Changing the small-file threshold affects future imports only.
 
 ## Current configuration
 
@@ -45,10 +44,12 @@ Built-in defaults apply when you omit `--config`. To override them, copy [config
 | Section | Current defaults |
 | --- | --- |
 | `general` | `incoming_directory = Incoming`, `objects_directory = objects`, `small_file_threshold_bytes = 256000`, `allow_unrelated_syncthing_conflicts = false` |
-| `images` | `max_dimension = 960`, `quality = 85`, `method = 6`, `format = webp` |
-| `videos` | `max_dimension = 400`, `video_crf = 25`, `preset = medium`, `format = mp4`, `video_codec = libx264`, `audio_codec = aac` |
+| `images` | `max_dimension = 960`, `quality = 85`, `method = 6` |
+| `videos` | `max_dimension = 400`, `video_crf = 25`, `preset = medium` |
 | `watermark` | `enabled = true`, `font = bundled`, `position = bottom-left`, `font_size = auto`, `opacity = auto`, `margin = auto` |
 | `tools` | `ffmpeg = auto`, `ffprobe = auto` |
+
+Image previews use WebP. Video previews use H.264 in MP4 with AAC when audio is present.
 
 For each executable, the corresponding `MADOBSIDIAN_FFMPEG` or `MADOBSIDIAN_FFPROBE` environment variable takes precedence over the INI setting. The default uses `PATH`. Relative executable paths in the INI resolve from its directory. The watermark uses bundled DejaVu Sans by default. [Font license](src/madobsidian/assets/DEJAVU-LICENSE.txt)
 

@@ -16,7 +16,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from madobsidian.archive import rebuild_index, scan_archive
 from madobsidian.config import (
     DEFAULT_CONFIG,
     ConfigError,
@@ -44,14 +43,14 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(config.general.small_file_threshold_bytes, 256_000)
         self.assertFalse(config.general.allow_unrelated_syncthing_conflicts)
         self.assertEqual(config.images.max_dimension, 960)
-        self.assertEqual(config.videos.video_codec, "libx264")
+        self.assertEqual(config.videos.video_crf, 25)
         self.assertTrue(config.watermark.enabled)
         self.assertEqual(config.watermark.font, "bundled")
         self.assertEqual(config.watermark.position, "bottom-left")
         self.assertEqual(config.tools.ffmpeg, "auto")
         self.assertEqual(config.tools.ffprobe, "auto")
 
-    def test_missing_config_uses_backward_compatible_defaults(self) -> None:
+    def test_missing_config_uses_defaults(self) -> None:
         self.assertIs(load_config(), DEFAULT_CONFIG)
         self.assertEqual(load_config().general.incoming_directory, "Incoming")
         self.assertFalse(load_config().general.allow_unrelated_syncthing_conflicts)
@@ -117,17 +116,6 @@ class ConfigTests(unittest.TestCase):
         self.assertIsInstance(error, ConfigError)
         self.assertIn("Boolean", str(error))
 
-    def test_unsupported_formats_and_codecs_are_rejected(self) -> None:
-        for contents, setting in (
-            ("[images]\nformat = png\n", "format"),
-            ("[videos]\nformat = avi\n", "format"),
-            ("[videos]\nvideo_codec = hevc\n", "video_codec"),
-            ("[videos]\naudio_codec = mp3\n", "audio_codec"),
-        ):
-            _, error = self._load_text(contents)
-            self.assertIsInstance(error, ConfigError)
-            self.assertIn(setting, str(error))
-
     def test_missing_and_invalid_font_paths_are_rejected(self) -> None:
         _, missing_error = self._load_text("[watermark]\nfont = missing.ttf\n")
         self.assertIsInstance(missing_error, ConfigError)
@@ -145,9 +133,14 @@ class ConfigTests(unittest.TestCase):
             self.assertIn("cannot be loaded", str(invalid_error))
 
     def test_unknown_keys_are_not_ignored(self) -> None:
-        _, error = self._load_text("[images]\nqualtiy = 80\n")
-        self.assertIsInstance(error, ConfigError)
-        self.assertIn("unknown key", str(error))
+        for section, key, value in (("images", "qualtiy", "80"), ("images", "format", "webp"),
+                                    ("videos", "format", "mp4"), ("videos", "video_codec", "libx264"),
+                                    ("videos", "audio_codec", "aac")):
+            with self.subTest(section=section, key=key):
+                _, error = self._load_text(f"[{section}]\n{key} = {value}\n")
+                self.assertIsInstance(error, ConfigError)
+                self.assertIn("unknown key", str(error))
+                self.assertIn(key, str(error))
 
     def test_import_cli_accepts_configured_objects_directory(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -350,7 +343,7 @@ class ConfigTests(unittest.TestCase):
             self.assertIsInstance(empty_error, ConfigError)
             self.assertIn("ffmpeg", str(empty_error))
 
-    def test_tools_configuration_used_consistently_across_import_verify_and_rebuild_index(self) -> None:
+    def test_tools_configuration_used_for_import_and_verify(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
             bin_dir = base / "tools"
@@ -416,7 +409,7 @@ class ConfigTests(unittest.TestCase):
                         generate_video_preview(original, obj_dir / "previews", "clip.mp4", len(content), config=config)
                 self.assertEqual(seen_import_ffprobe, [str(custom_ffprobe.resolve())])
 
-                # 2. Verify and rebuild-index CLI paths
+                # 2. Verify CLI path
                 def capture_archive_probe(ffprobe_bin, _path):
                     seen_verify_ffprobe.append(ffprobe_bin)
                     return fake_info
@@ -430,12 +423,9 @@ class ConfigTests(unittest.TestCase):
                 ):
                     with contextlib.redirect_stdout(io.StringIO()):
                         verify_rc = main(["verify", str(archive), "--config", str(config_path)])
-                        rebuild_rc = main(["rebuild-index", str(archive), "--config", str(config_path)])
                 self.assertEqual(verify_rc, 0)
-                self.assertEqual(rebuild_rc, 0)
-                self.assertEqual(seen_verify_ffprobe, [str(custom_ffprobe.resolve()), str(custom_ffprobe.resolve())])
-                self.assertEqual(seen_verify_ffmpeg, [str(custom_ffmpeg.resolve()), str(custom_ffmpeg.resolve())])
-                self.assertTrue((archive / "index.json").is_file())
+                self.assertEqual(seen_verify_ffprobe, [str(custom_ffprobe.resolve())])
+                self.assertEqual(seen_verify_ffmpeg, [str(custom_ffmpeg.resolve())])
 
 
 if __name__ == "__main__":

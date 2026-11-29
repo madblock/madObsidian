@@ -1,4 +1,4 @@
-"""Archive verification and recovery tests using disposable temporary archives."""
+"""Archive verification tests using disposable temporary archives."""
 
 import contextlib
 import hashlib
@@ -10,10 +10,9 @@ import unittest
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from unittest import mock
 from PIL import Image
 
-from madobsidian.archive import rebuild_index, scan_archive
+from madobsidian.archive import scan_archive
 from madobsidian.cli import main
 
 
@@ -31,12 +30,13 @@ class ArchiveTests(unittest.TestCase):
     def add_object(self, content: bytes = b"archive bytes", **changes) -> tuple[Path, dict]:
         identifier = str(uuid.uuid4())
         directory = self.objects / identifier
-        directory.mkdir()
-        original = directory / "original.multi.part.bin"
+        (directory / "shared").mkdir(parents=True)
+        original = directory / "shared" / "original.multi.part.bin"
         original.write_bytes(content)
         metadata = {
             "id": identifier,
             "original_filename": original.name,
+            "original_path": original.relative_to(directory).as_posix(),
             "extension": ".bin",
             "mime_type": "application/octet-stream",
             "size_bytes": len(content),
@@ -48,47 +48,15 @@ class ArchiveTests(unittest.TestCase):
         return directory, metadata
 
     def test_valid_archive_verifies(self) -> None:
-        directory, _ = self.add_object()
+        _, metadata = self.add_object()
         report = scan_archive(self.archive)
-        self.assertEqual(len(report.objects), 1)
-        self.assertEqual(report.objects[0].relative_path, f"objects/{directory.name}/original.multi.part.bin")
+        self.assertEqual(report.objects, (metadata,))
         self.assertEqual(report.problems, ())
-
-    def test_resource_limits_retain_existing_index(self):
-        directory, _ = self.add_object()
-        index = self.archive / "index.json"
-        index.write_bytes(b"previous")
-        with mock.patch("madobsidian.archive.MAX_METADATA_BYTES", 8):
-            report = rebuild_index(self.archive)
-            self.assertFalse(report.complete)
-            self.assertIn("scan limit", str(report.problems[0]))
-        with mock.patch("madobsidian.archive._hash_file", side_effect=lambda path: (
-            "index" if path == index else self._out_of_memory()
-        )):
-            report = rebuild_index(self.archive)
-            self.assertIn("MemoryError", str(report.problems[0]))
-        self.assertTrue(directory.exists())
-        self.assertEqual(index.read_bytes(), b"previous")
-
-    @staticmethod
-    def _out_of_memory():
-        raise MemoryError("simulated exhaustion")
-
-    def test_missing_indexed_object_blocks_rebuild(self):
-        directory, _ = self.add_object()
-        self.assertTrue(rebuild_index(self.archive).complete)
-        index = self.archive / "index.json"
-        before = index.read_bytes()
-        directory.rename(self.root / "offline-object")
-        report = rebuild_index(self.archive)
-        self.assertFalse(report.complete)
-        self.assertIn("indexed object unavailable", str(report.problems[0]))
-        self.assertEqual(index.read_bytes(), before)
 
     def test_cli_verify_is_read_only(self) -> None:
         self.add_object()
         index = self.archive / "index.json"
-        index.write_text('{"keep": true}\n', encoding="utf-8")
+        index.write_text('{"objects":[{"metadata":{"id":"absent"}}]}', encoding="utf-8")
         before = {str(p.relative_to(self.archive)): p.read_bytes() for p in self.archive.rglob("*") if p.is_file()}
         stdout, stderr = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
@@ -108,32 +76,17 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(result, 1)
         self.assertIn(directory.name, stderr.getvalue())
 
-    def test_index_creation_and_deleted_index_rebuild_are_identical(self) -> None:
-        self.add_object(b"first")
-        self.add_object(b"second")
-        report = rebuild_index(self.archive)
-        index = self.archive / "index.json"
-        first_bytes = index.read_bytes()
-        first_data = json.loads(first_bytes)
-        self.assertEqual(first_data["version"], 1)
-        self.assertEqual(len(first_data["objects"]), 2)
-        self.assertTrue(all(set(row) == {"metadata", "path"} for row in first_data["objects"]))
-        self.assertEqual(len(report.objects), 2)
-        index.unlink()
-        rebuild_index(self.archive)
-        self.assertEqual(index.read_bytes(), first_bytes)
-
     def test_invalid_json_and_missing_required_field_are_reported(self) -> None:
         first, _ = self.add_object()
         second, metadata = self.add_object()
         (first / "metadata.json").write_text("{not json", encoding="utf-8")
-        del metadata["mime_type"]
+        del metadata["original_path"]
         (second / "metadata.json").write_text(json.dumps(metadata), encoding="utf-8")
         report = scan_archive(self.archive)
         self.assertEqual(len(report.objects), 0)
         self.assertEqual(len(report.problems), 2)
         self.assertTrue(any("cannot read metadata" in problem.reason for problem in report.problems))
-        self.assertTrue(any("mime_type" in problem.reason for problem in report.problems))
+        self.assertTrue(any("original_path" in problem.reason for problem in report.problems))
 
     def test_invalid_uuid_and_directory_metadata_id_mismatch(self) -> None:
         wrong_id_dir, _ = self.add_object(id="not-a-uuid")
@@ -161,28 +114,10 @@ class ArchiveTests(unittest.TestCase):
         ]
         for field, value, expected in cases:
             with self.subTest(field=field, value=value):
-                with tempfile.TemporaryDirectory(dir=self.root) as temp:
-                    archive = Path(temp) / "archive"
-                    (archive / "objects").mkdir(parents=True)
-                    identifier = str(uuid.uuid4())
-                    directory = archive / "objects" / identifier
-                    directory.mkdir()
-                    content = b"archive bytes"
-                    (directory / "original.multi.part.bin").write_bytes(content)
-                    metadata = {
-                        "id": identifier,
-                        "original_filename": "original.multi.part.bin",
-                        "extension": ".bin",
-                        "mime_type": "application/octet-stream",
-                        "size_bytes": len(content),
-                        "sha256": hashlib.sha256(content).hexdigest(),
-                        "imported_at": datetime.now(timezone.utc).isoformat(),
-                    }
-                    metadata[field] = value
-                    (directory / "metadata.json").write_text(json.dumps(metadata), encoding="utf-8")
-                    report = scan_archive(archive)
-                    self.assertEqual(len(report.objects), 0)
-                    self.assertIn(expected, report.problems[0].reason)
+                directory, _ = self.add_object(**{field: value})
+                report = scan_archive(self.archive)
+                reason = next(p.reason for p in report.problems if p.object_id == directory.name)
+                self.assertIn(expected, reason)
 
     def test_canonical_timestamp_is_accepted_and_alternatives_rejected(self) -> None:
         accepted = "2024-01-02T03:04:05.123456+00:00"
@@ -207,28 +142,10 @@ class ArchiveTests(unittest.TestCase):
             ({"mime_type": "   "}, "non-empty string"),
         ):
             with self.subTest(changes=changes):
-                archive = self.root / f"case-{len(list(self.root.iterdir()))}" / "archive"
-                objects = archive / "objects"
-                objects.mkdir(parents=True)
-                identifier = str(uuid.uuid4())
-                directory = objects / identifier
-                directory.mkdir()
-                content = b"content"
-                (directory / "file.bin").write_bytes(content)
-                metadata = {
-                    "id": identifier,
-                    "original_filename": "file.bin",
-                    "extension": ".bin",
-                    "mime_type": "application/octet-stream",
-                    "size_bytes": len(content),
-                    "sha256": hashlib.sha256(content).hexdigest(),
-                    "imported_at": "2024-01-02T03:04:05+00:00",
-                    **changes,
-                }
-                (directory / "metadata.json").write_text(json.dumps(metadata), encoding="utf-8")
-                report = scan_archive(archive)
-                self.assertEqual(len(report.objects), 0)
-                self.assertIn(expected, report.problems[0].reason)
+                directory, _ = self.add_object(**changes)
+                report = scan_archive(self.archive)
+                reason = next(p.reason for p in report.problems if p.object_id == directory.name)
+                self.assertIn(expected, reason)
 
     def test_case_insensitive_reserved_metadata_filename_is_rejected(self) -> None:
         directory, _ = self.add_object(original_filename="METADATA.JSON")
@@ -237,21 +154,8 @@ class ArchiveTests(unittest.TestCase):
                             for p in report.problems))
 
     def test_noncanonical_uuid_directory_is_reported(self) -> None:
-        identifier = str(uuid.uuid4())
-        directory = self.objects / identifier.upper()
+        directory = self.objects / str(uuid.uuid4()).upper()
         directory.mkdir()
-        content = b"content"
-        (directory / "file.bin").write_bytes(content)
-        metadata = {
-            "id": identifier,
-            "original_filename": "file.bin",
-            "extension": ".bin",
-            "mime_type": "application/octet-stream",
-            "size_bytes": len(content),
-            "sha256": hashlib.sha256(content).hexdigest(),
-            "imported_at": "2024-01-02T03:04:05+00:00",
-        }
-        (directory / "metadata.json").write_text(json.dumps(metadata), encoding="utf-8")
         report = scan_archive(self.archive)
         self.assertTrue(any(p.object_id == directory.name and "canonical lowercase UUID" in p.reason
                             for p in report.problems))
@@ -300,9 +204,10 @@ class ArchiveTests(unittest.TestCase):
 
     def test_filename_with_embedded_double_dots_is_accepted(self) -> None:
         directory, _ = self.add_object(original_filename="safe..name.txt")
-        (directory / "original.multi.part.bin").rename(directory / "safe..name.txt")
+        (directory / "shared/original.multi.part.bin").rename(directory / "shared/safe..name.txt")
         metadata_path = directory / "metadata.json"
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        metadata["original_path"] = "shared/safe..name.txt"
         metadata["extension"] = ".txt"
         metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
         report = scan_archive(self.archive)
@@ -311,9 +216,9 @@ class ArchiveTests(unittest.TestCase):
 
     def test_missing_original_modified_original_and_size_mismatch(self) -> None:
         missing, _ = self.add_object()
-        (missing / "original.multi.part.bin").unlink()
+        (missing / "shared/original.multi.part.bin").unlink()
         modified, _ = self.add_object(b"initial")
-        (modified / "original.multi.part.bin").write_bytes(b"changed")
+        (modified / "shared/original.multi.part.bin").write_bytes(b"changed")
         size_mismatch, metadata = self.add_object(b"size")
         metadata["size_bytes"] += 1
         (size_mismatch / "metadata.json").write_text(json.dumps(metadata), encoding="utf-8")
@@ -327,7 +232,7 @@ class ArchiveTests(unittest.TestCase):
         outside = self.root / "outside.bin"
         outside.write_bytes(b"outside")
         directory, metadata = self.add_object(b"inside")
-        original = directory / metadata["original_filename"]
+        original = directory / metadata["original_path"]
         original.unlink()
         try:
             os.symlink(outside, original)
@@ -364,25 +269,21 @@ class ArchiveTests(unittest.TestCase):
         bad, _ = self.add_object()
         (bad / "metadata.json").write_text("{}", encoding="utf-8")
         report = scan_archive(self.archive)
-        self.assertEqual([obj.metadata["id"] for obj in report.objects], [good.name])
+        self.assertEqual([obj["id"] for obj in report.objects], [good.name])
         self.assertEqual(len(report.problems), 1)
 
-    def test_invalid_object_does_not_replace_existing_index(self) -> None:
-        directory, _ = self.add_object()
-        index = self.archive / "index.json"
-        index.write_bytes(b"previous-index\n")
-        (directory / "metadata.json").write_text("not json", encoding="utf-8")
-        report = rebuild_index(self.archive)
-        self.assertTrue(report.problems)
-        self.assertEqual(index.read_bytes(), b"previous-index\n")
-
-    def test_missing_configured_objects_directory_does_not_replace_index(self) -> None:
-        self.add_object()
-        index = self.archive / "index.json"
-        index.write_bytes(b"previous-index\n")
-        report = rebuild_index(self.archive, objects_directory="objects-typo")
+    def test_missing_configured_objects_directory(self) -> None:
+        report = scan_archive(self.archive, objects_directory="incorrect")
         self.assertTrue(any("configured objects directory does not exist" in p.reason for p in report.problems))
-        self.assertEqual(index.read_bytes(), b"previous-index\n")
+
+    def test_original_path_requires_current_layout_and_exact_filename(self) -> None:
+        for path in ("original.multi.part.bin", "../original.multi.part.bin", "shared/other.bin",
+                     "originals/nested/original.multi.part.bin", "shared\\original.multi.part.bin"):
+            with self.subTest(path=path):
+                directory, _ = self.add_object(original_path=path)
+                report = scan_archive(self.archive)
+                self.assertTrue(any(p.object_id == directory.name and "original_path" in p.reason
+                                    for p in report.problems))
 
     def test_corrupt_registered_image_is_rejected_as_eligible_image(self) -> None:
         identifier = str(uuid.uuid4())
@@ -400,16 +301,6 @@ class ArchiveTests(unittest.TestCase):
         report = scan_archive(self.archive)
         self.assertTrue(any("eligible image original cannot be decoded" in p.reason for p in report.problems))
 
-    def test_index_replacement_failure_preserves_previous_index_and_cleans_temp(self) -> None:
-        self.add_object()
-        index = self.archive / "index.json"
-        index.write_bytes(b"previous-index\n")
-        with mock.patch("madobsidian.archive.os.replace", side_effect=OSError("replace failed")):
-            with self.assertRaises(OSError):
-                rebuild_index(self.archive)
-        self.assertEqual(index.read_bytes(), b"previous-index\n")
-        self.assertFalse(any(p.name.startswith(".index-incomplete-") for p in self.archive.iterdir()))
-
     def test_unrelated_root_files_are_ignored(self) -> None:
         self.add_object()
         (self.archive / "notes.txt").write_text("ignored", encoding="utf-8")
@@ -418,7 +309,7 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(len(report.objects), 1)
         self.assertEqual(report.problems, ())
 
-    def test_new_large_image_requires_a_decodable_preview_and_blocks_index(self) -> None:
+    def test_archived_image_requires_a_decodable_preview(self) -> None:
         identifier = str(uuid.uuid4())
         directory = self.objects / identifier
         (directory / "originals").mkdir(parents=True)
@@ -437,20 +328,40 @@ class ArchiveTests(unittest.TestCase):
         Image.new("RGB", (32, 32), (30, 20, 10)).save(directory / "previews" / "preview.webp", format="WEBP")
         self.assertEqual(scan_archive(self.archive).problems, ())
         (directory / "previews" / "preview.webp").unlink()
-        index = self.archive / "index.json"
-        index.write_bytes(b"keep previous index")
-        report = rebuild_index(self.archive)
+        report = scan_archive(self.archive)
         self.assertTrue(any("expected preview is missing" in p.reason for p in report.problems))
-        self.assertEqual(index.read_bytes(), b"keep previous index")
         (directory / "previews" / "preview.webp").write_bytes(b"not webp")
         self.assertTrue(any("cannot be decoded" in p.reason for p in scan_archive(self.archive).problems))
 
-    def test_legacy_large_object_without_preview_remains_verifiable(self) -> None:
-        content = b"legacy bytes" + b"\0" * (256_000 - len(b"legacy bytes"))
-        directory, _ = self.add_object(content)
+    def test_threshold_only_affects_new_imports(self) -> None:
+        incoming = self.archive / "Incoming"
+        incoming.mkdir()
+        config = self.root / "custom.ini"
+        with contextlib.redirect_stdout(io.StringIO()):
+            for filename, threshold, storage in (("small.png", 10000, "shared"), ("large.png", 1, "originals")):
+                Image.new("RGB", (32, 32)).save(incoming / filename)
+                (self.archive / "note.md").write_text(f"[[{filename}]]", encoding="utf-8")
+                config.write_text(f"[general]\nsmall_file_threshold_bytes = {threshold}\nobjects_directory = Media\n")
+                self.assertEqual(main(["import", str(self.archive), "--config", str(config)]), 0)
+                self.assertEqual(len(list(self.archive.glob(f"Media/*/{storage}/{filename}"))), 1)
+                self.assertEqual(main(["verify", str(self.archive), "--config", str(config)]), 0)
+            config.write_text("[general]\nsmall_file_threshold_bytes = 10000\nobjects_directory = Media\n")
+            self.assertEqual(main(["verify", str(self.archive), "--config", str(config)]), 0)
+            preview, = self.archive.glob("Media/*/previews/preview.webp")
+            preview.unlink()
+            errors = io.StringIO()
+            with contextlib.redirect_stderr(errors):
+                self.assertEqual(main(["verify", str(self.archive), "--config", str(config)]), 1)
+            self.assertIn("expected preview is missing", errors.getvalue())
+
+    def test_pending_published_transaction_is_reported_and_preserved(self) -> None:
+        directory, _ = self.add_object()
+        journal = directory / "transaction.json"
+        journal.write_bytes(b"unfinished")
         report = scan_archive(self.archive)
-        self.assertEqual(len(report.objects), 1)
-        self.assertEqual(report.problems, ())
+        self.assertFalse(report.objects)
+        self.assertIn("unfinished vault import transaction", report.problems[0].reason)
+        self.assertEqual(journal.read_bytes(), b"unfinished")
 
     def test_dangling_transaction_journal_symlink_is_reported(self) -> None:
         directory, _ = self.add_object()

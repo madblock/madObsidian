@@ -1,11 +1,11 @@
 # Implementation plan
 
-Develop on `develop`. The sequence below keeps the proposed order. Task 2 removes fixed archive and media options. The conflict switch stays with the behavior it controls until Task 5. Each implementation task updates its affected tests and documentation.
+Develop on `develop`. Tasks 1 and 2 are complete. Task 3 is next. The conflict switch stays with the behavior it controls until Task 5. Each implementation task updates its affected tests and documentation.
 
 | Task | Deliverable and check |
 | --- | --- |
 | 1. Documentation rebaseline | Record the personal-use architecture, current behavior and verification gaps. Check links, scope and Git whitespace. Documentation only. |
-| 2. Archive and configuration | Remove index scanning, status and conflict checks for the index, index rebuilding and legacy object layouts. Resolve UUIDs from object metadata. Retain read-only verification. Drop fixed format/codec settings from code and examples while preserving the encoder's effective values. |
+| 2. Archive and configuration | Complete. The CLI verifies the current UUID layout using recorded original paths. Preview formats and codecs are fixed in code. |
 | 3. Exclusions and lock | Replace hashed INI entries with shared UTF-8 JSON path-to-reason entries. Use one local vault lock. Exercise contention, Unicode subpaths, manual retry and a failed preview in a mixed batch. |
 | 4. Import and recovery | Design journal placement across publication and synchronization. Replace phase tracking with staging versus UUID location, a small journal and one normal original hash. Exercise safe restoration, partial note updates, repeated recovery and an occupied destination. |
 | 5. Markdown and conflicts | Share candidate selection between import and dry-run. Discover active note references without rescanning every note per candidate. Include conflict notes, skip backup and internal trees, localize transfer checks and remove the conflict option. |

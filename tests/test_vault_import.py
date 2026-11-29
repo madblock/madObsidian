@@ -11,7 +11,7 @@ from datetime import datetime
 from unittest import mock
 from pathlib import Path
 
-from madobsidian.archive import rebuild_index, scan_archive
+from madobsidian.archive import scan_archive
 from madobsidian.cli import main as cli_main
 from madobsidian import importer
 from madobsidian.config import load_config
@@ -44,16 +44,17 @@ class VaultImportTests(unittest.TestCase):
             "madobsidian.importer.generate_video_preview", return_value=None
         ):
             result = import_vault(self.vault)[0]
-        original = self.vault / result["target"]
+        directory = self.vault / "objects" / result["id"]
+        data = json.loads((directory / "metadata.json").read_text(encoding="utf-8"))
+        original = directory / data["original_path"]
+        self.assertEqual(original, self.vault / result["target"])
         self.assertEqual(original.read_bytes(), b"small")
-        data = json.loads((original.parent.parent / "metadata.json").read_text(encoding="utf-8"))
         self.assertEqual(data["original_path"], "shared/café [x].jpg")
         self.assertEqual(data["sha256"], hashlib.sha256(original.read_bytes()).hexdigest())
         rewritten = note.read_text(encoding="utf-8")
         self.assertEqual(rewritten.count("objects/" + str(result["id"]) + "/shared/"), 2)
         self.assertFalse(source.exists())
         self.assertEqual(len(scan_archive(self.vault).objects), 1)
-        rebuild_index(self.vault)
         self.assertFalse((self.vault.parent / "import.log").exists())
 
     def test_large_file_rewrites_embed_and_adds_stable_uri(self):
@@ -109,7 +110,7 @@ class VaultImportTests(unittest.TestCase):
             ".obsidian/workspace.sync-conflict-peer.json",
             ".stversions/.obsidian/workspace.sync-conflict-peer.json",
             "Folder/note.sync-conflict-peer.md", "Folder.sync-conflict-peer/nested.md",
-            "Folder/index.sync-conflict-peer.json", "attachment.sync-conflict-peer.jpg",
+            "index.sync-conflict-peer.json", ".index-incomplete-abc.sync-conflict-peer.tmp", "attachment.sync-conflict-peer.jpg",
         ):
             path = self.vault / relative
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -147,8 +148,8 @@ class VaultImportTests(unittest.TestCase):
             "Storage/Media.sync-conflict-peer", f"{obj}/originals/photo.sync-conflict-peer.jpg",
             f"{obj}/metadata.sync-conflict-peer.json", f"{obj}/transaction.sync-conflict-peer.json",
             "Storage/Media/.incomplete-stage/transaction.json.sync-conflict-peer.tmp",
-            "index.sync-conflict-peer.json", "madobsidian_exclusions.sync-conflict-peer.ini",
-            ".index-incomplete-abc.sync-conflict-peer.tmp", ".exclusions-abc.sync-conflict-peer.tmp",
+            "madobsidian_exclusions.sync-conflict-peer.ini",
+            ".exclusions-abc.sync-conflict-peer.tmp",
             "Folder/note.md.sync-conflict-peer.madobsidian-tmp",
             "Old/00000000-0000-4000-8000-000000000001/transaction.sync-conflict-peer.json",
             ".obsidian/.syncthing.workspace.json.tmp", "Folder/~syncthing~note.md.tmp",
