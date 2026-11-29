@@ -30,9 +30,9 @@ Desktop.ini
 ffmpeg-master-latest-win64-gpl/
 bframe-test.mp4
 
-# Machine-local processing configuration
+# Processing configuration and vault runtime files
 config.ini
-madobsidian_exclusions.ini
+madobsidian_exclusions.json
 .madobsidian-vault-*.lock
 
 # Local development data

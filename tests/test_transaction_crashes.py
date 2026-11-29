@@ -62,7 +62,7 @@ class TransactionCrashTests(unittest.TestCase):
                     run("recover", expected=1)
                     self.assertEqual(journal.read_bytes(), before)
                     self.assertEqual((stage / "shared" / source.name).read_bytes(), b"original payload")
-                    self.assertFalse((vault / "madobsidian_exclusions.ini").exists())
+                    self.assertFalse((vault / "madobsidian_exclusions.json").exists())
                     self.assertTrue(all(note.read_text() == f"[[{link}]]" for note in notes))
                 return
             self.assertTrue(all(p.read_bytes() == b"original payload" for p in originals))

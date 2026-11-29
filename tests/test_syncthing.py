@@ -15,7 +15,8 @@ from datetime import datetime, timezone
 import xml.etree.ElementTree as ET
 
 from madobsidian.archive import scan_archive
-from madobsidian.exclusions import append_exclusion, exclusion_path, load_exclusions, ExclusionsError
+from madobsidian.exclusions import exclusion_path, load_exclusions, ExclusionsError, record_exclusion
+from madobsidian.locking import vault_import_lock
 from madobsidian.importer import import_vault
 
 
@@ -96,7 +97,9 @@ class SyncthingTests(unittest.TestCase):
         self.assertEqual(crashed.returncode, 83)
         journal, = left.glob("objects/*/transaction.json")
         target = journal.parent.relative_to(left) / "shared" / "photo.png"
-        append_exclusion(exclusion_path(left), "deferred.jpg")
+        with vault_import_lock(left):
+            path = exclusion_path(left)
+            record_exclusion(path, load_exclusions(path), "deferred.jpg", "Preview failed")
         (left / "Incoming" / "deferred.jpg").write_bytes(b"waiting")
         start(0)
         stop_right = start(1)
@@ -123,11 +126,15 @@ class SyncthingTests(unittest.TestCase):
         stop_right()
         self.assertFalse((receiving / original).exists())
         self.assertFalse(scan_archive(right).complete)
-        append_exclusion(exclusion_path(left), "offline-a.jpg")
-        append_exclusion(exclusion_path(right), "offline-b.jpg")
+        with vault_import_lock(left):
+            path = exclusion_path(left)
+            record_exclusion(path, load_exclusions(path), "offline-a.jpg", "Preview failed")
+        with vault_import_lock(right):
+            path = exclusion_path(right)
+            record_exclusion(path, load_exclusions(path), "offline-b.jpg", "Preview failed")
         start(1)
         wait_until(lambda: (receiving / original).is_file())
         self.assertEqual((receiving / original).read_bytes(), payload)
-        wait_until(lambda: list(right.glob("madobsidian_exclusions.sync-conflict-*.ini")))
+        wait_until(lambda: list(right.glob("madobsidian_exclusions.sync-conflict-*.json")))
         with self.assertRaises(ExclusionsError):
             load_exclusions(exclusion_path(right))

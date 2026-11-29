@@ -9,7 +9,7 @@ from unittest import mock
 
 from madobsidian.cli import main
 from madobsidian.config import ConfigError, DEFAULT_CONFIG, resolve_incoming
-from madobsidian.exclusions import append_exclusion, exclusion_path
+from madobsidian.exclusions import exclusion_path
 from madobsidian.filenames import filename_problem, storage_name
 from madobsidian.importer import _rename_exclusive, import_vault, recover_transactions
 
@@ -60,7 +60,7 @@ class PhaseTwoTests(unittest.TestCase):
                     + chr(96) + wiki + "\n" + link + chr(96) + "\n~~~\n" + wiki + "\n~~~\n"
                     + "    " + wiki + "\n> ~~~\n> " + wiki + "\n> ~~~\n")
         note.write_text(inactive + wiki + "\n" + link)
-        append_exclusion(exclusion_path(self.vault), "A/p.jpg")
+        exclusion_path(self.vault).write_text(json.dumps({"A/p.jpg": "Preview failed"}), encoding="utf-8")
         batch = import_vault(self.vault)
         self.assertEqual([item["source"] for item in batch.ignored], ["A/p.jpg"])
         row, = batch

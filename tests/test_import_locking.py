@@ -1,95 +1,82 @@
-"""Process-level tests for vault import serialization."""
+"""Process-level tests for non-blocking vault coordination."""
 
-from __future__ import annotations
-
+import contextlib
+import io
 import multiprocessing
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from madobsidian.locking import vault_import_lock, vault_lock_path
-
-
-def _import_worker(vault_text: str, barrier, results) -> None:
-    try:
-        from madobsidian.importer import import_vault
-
-        barrier.wait(timeout=15)
-        batch = import_vault(Path(vault_text))
-        results.put(("ok", len(batch), len(batch.failures)))
-    except BaseException as error:
-        results.put(("error", repr(error)))
+from madobsidian.cli import main
+from madobsidian.importer import import_vault, recover_transactions
+from madobsidian.locking import VaultBusyError, vault_lock_path
 
 
-def _maintenance_worker(operation, vault, started, finished):
-    from madobsidian.archive import scan_archive
-    from madobsidian.importer import recover_transactions
-    started.set()
-    {"verify": scan_archive, "recover": recover_transactions}[operation](vault)
-    finished.set()
+def _interrupted_import(vault, started, finish):
+    def hold_lock(*args, **kwargs):
+        started.set()
+        finish.wait(timeout=20)
+        os._exit(23)
+
+    with mock.patch("madobsidian.importer._import_vault_locked", side_effect=hold_lock):
+        import_vault(vault)
 
 
 class ImportLockTests(unittest.TestCase):
-    def test_maintenance_waits_for_same_vault_lock(self):
+    def test_busy_import_skips_and_next_import_succeeds_after_owner_exits(self):
         context = multiprocessing.get_context("spawn")
         with tempfile.TemporaryDirectory() as directory:
             vault = Path(directory) / "vault"
-            (vault / "objects").mkdir(parents=True)
-            for operation in ("verify", "recover"):
-                started, finished = context.Event(), context.Event()
-                proc = context.Process(target=_maintenance_worker, args=(operation, vault, started, finished))
-                with self.subTest(operation=operation):
-                    with vault_import_lock(vault):
-                        proc.start()
-                        self.assertTrue(started.wait(10))
-                        self.assertFalse(finished.wait(0.25))
-                    proc.join(10)
-                    self.assertEqual(proc.exitcode, 0)
-                    self.assertTrue(finished.is_set())
+            source = vault / "Incoming" / "one.jpg"
+            source.parent.mkdir(parents=True)
+            source.write_bytes(b"original")
+            note = vault / "note.md"
+            note.write_text("[[one.jpg]]", encoding="utf-8")
+            started, finish = context.Event(), context.Event()
+            holder = context.Process(target=_interrupted_import, args=(vault, started, finish))
+            holder.start()
+            try:
+                self.assertTrue(started.wait(timeout=10))
+                output, errors = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+                    self.assertEqual(main(["import", str(vault)]), 0)
+                    self.assertEqual(main(["verify", str(vault)]), 1)
+                    self.assertEqual(main(["status", str(vault)]), 0)
+                self.assertIn("Import skipped: another madObsidian operation is running", output.getvalue())
+                self.assertIn("Verification skipped", errors.getvalue())
+                with self.assertRaises(VaultBusyError):
+                    recover_transactions(vault)
+                self.assertEqual(source.read_bytes(), b"original")
+                self.assertEqual(note.read_text(encoding="utf-8"), "[[one.jpg]]")
+                self.assertFalse((vault / "objects").exists())
+                self.assertTrue(holder.is_alive())
+            finally:
+                finish.set()
+                holder.join(10)
+                if holder.is_alive():
+                    holder.terminate()
+                    holder.join()
+            self.assertEqual(holder.exitcode, 23)
+            self.assertTrue(vault_lock_path(vault).is_file())
+            row, = import_vault(vault)
+            self.assertEqual((vault / row["target"]).read_bytes(), b"original")
+            self.assertFalse(source.exists())
 
-    def test_vault_lock_path_is_stable_hashed_in_parent_and_persists(self) -> None:
+    def test_lock_open_failure_is_reported_as_an_error(self):
         with tempfile.TemporaryDirectory() as directory:
             vault = Path(directory) / "vault"
             vault.mkdir()
-            first = vault_lock_path(vault)
-            second = vault_lock_path(vault / ".")
-            self.assertEqual(first, second)
-            self.assertEqual(first.parent, vault.resolve().parent)
-            self.assertRegex(first.name, r"^\.madobsidian-vault-[0-9a-f]{64}\.lock$")
-
-    def test_concurrent_import_processes_create_only_one_object(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            base = Path(directory)
-            vault = base / "vault"
-            incoming = vault / "Incoming"
-            incoming.mkdir(parents=True)
-            (incoming / "one.jpg").write_bytes(b"tiny file")
-            (vault / "note.md").write_text("![[Incoming/one.jpg]]", encoding="utf-8")
-
-            context = multiprocessing.get_context("spawn")
-            barrier = context.Barrier(2)
-            results = context.Queue()
-            processes = [
-                context.Process(target=_import_worker, args=(str(vault), barrier, results))
-                for _ in range(2)
-            ]
-            for process in processes:
-                process.start()
-            for process in processes:
-                process.join(45)
-                if process.is_alive():
-                    process.terminate()
-                    process.join()
-            self.assertTrue(all(process.exitcode == 0 for process in processes))
-            outcomes = [results.get(timeout=5) for _ in processes]
-
-            self.assertEqual([outcome[0] for outcome in outcomes], ["ok", "ok"])
-            self.assertEqual(sum(outcome[1] for outcome in outcomes), 1)
-            self.assertEqual(sum(outcome[2] for outcome in outcomes), 0)
-            objects = [path for path in (vault / "objects").iterdir() if path.is_dir() and not path.name.startswith(".")]
-            self.assertEqual(len(objects), 1)
-            self.assertFalse((incoming / "one.jpg").exists())
-            self.assertTrue(vault_lock_path(vault).exists())
+            lock = vault_lock_path(vault)
+            self.assertEqual(lock.parent, vault.parent.resolve())
+            lock.mkdir()
+            errors = io.StringIO()
+            with contextlib.redirect_stderr(errors):
+                self.assertEqual(main(["import", str(vault)]), 1)
+            self.assertIn("Import failed", errors.getvalue())
+            self.assertNotIn("skipped", errors.getvalue())
+            self.assertFalse(list(vault.iterdir()))
 
 
 if __name__ == "__main__":

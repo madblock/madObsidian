@@ -9,6 +9,7 @@ from pathlib import Path
 from madobsidian import __version__
 from madobsidian.archive import scan_archive
 from madobsidian.config import ConfigError, load_config, resolve_incoming, resolve_vault_directory
+from madobsidian.locking import VaultBusyError
 from madobsidian.exclusions import exclusion_path, load_exclusions
 from madobsidian.video_previews import _executable
 from madobsidian.importer import ImportError, _apply_markdown_edits, import_vault
@@ -142,6 +143,9 @@ def main(argv: list[str] | None = None) -> int:
             if rows.failures:
                 return 1
             return 0
+        except VaultBusyError as error:
+            print(f"Import skipped: {error}")
+            return 0
         except (ConfigError, ImportError, OSError) as error:
             print(f"Import failed: {error}", file=sys.stderr)
             return 1
@@ -149,6 +153,9 @@ def main(argv: list[str] | None = None) -> int:
         try:
             config = load_config(args.config)
             report = scan_archive(args.archive, objects_directory=config.general.objects_directory, tools=config.tools)
+        except VaultBusyError as error:
+            print(f"Verification skipped: {error}", file=sys.stderr)
+            return 1
         except (ConfigError, OSError) as error:
             print(f"Archive operation failed: {error}", file=sys.stderr)
             return 1

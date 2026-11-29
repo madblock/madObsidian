@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Replaced hashed INI exclusions with a shared UTF-8 JSON map of Incoming-relative paths to failure reasons. Edit the file between runs to retry a file.
+- Import, recovery and verification now try one local vault lock. A busy scheduled import reports a skip and exits successfully. Removed the separate exclusions lock and automatic lock waits.
+
 - Removed the archive index and its rebuild command. Verification now checks each UUID object's recorded original path and preview independently of the current import threshold. Status omits index diagnostics.
 - Removed the fixed image format, video container and codec settings from the INI. Previews continue to use WebP and H.264/AAC MP4.
 

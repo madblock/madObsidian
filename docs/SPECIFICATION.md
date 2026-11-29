@@ -22,7 +22,7 @@ Only one device imports at a time. Let synchronization converge before switching
 
 ## Objects, links and configuration
 
-Resolve a known UUID at `<objects_directory>/<uuid>/metadata.json`. The required `original_path` is exactly `shared/<original_filename>` or `originals/<original_filename>` within that object. Metadata also records the original size, SHA-256, extension, MIME type and import timestamp. The threshold selects storage at import. A later threshold change leaves the stored path and preview requirement valid. An explicit read-only `verify` checks objects on permanent archive hosts.
+Resolve a known UUID at `<objects_directory>/<uuid>/metadata.json`. The required `original_path` is exactly `shared/<original_filename>` or `originals/<original_filename>` within that object. Metadata also records the original size, SHA-256, extension, MIME type and import timestamp. The threshold selects storage at import. Import and preview settings apply to future imports only. Changing the threshold, dimensions, image quality, video encoding or watermark settings preserves existing objects and their previews. It never triggers regeneration. An explicit read-only `verify` checks objects on permanent archive hosts.
 
 | Original size | Object contents under `objects/<uuid>/` | Note reference |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ Skip affected Incoming media while conflicted or incomplete. Other eligible file
 
 ## Import transaction and recovery
 
-Acquire one local per-vault OS lock for archive-modifying operations, including recovery and exclusion updates. If busy, report the running operation and skip the new invocation. The operator coordinates devices. A separate exclusions lock, distributed locks and retry queues have no role.
+Acquire one local per-vault OS lock for archive-modifying operations, including recovery and exclusion updates. Attempt acquisition once. A busy import reports a skip and exits successfully. Read-only verification uses the same lock and returns a nonzero status if it cannot run. Status needs no lock. The persistent lock file lives beside the vault and the OS releases ownership when the process exits. The operator coordinates devices. A separate exclusions lock, distributed locks and retry queues have no role.
 
 1. Identify the eligible original and its targeted note edits. Record sufficient recovery information to locate the original and finish those edits.
 2. Move the original into unpublished staging with a same-filesystem, no-overwrite rename. Compute the original's SHA-256 once on a normal successful import. Initial hashing and journaling may be reordered if recovery still protects the original.
@@ -69,7 +69,7 @@ At the vault root, `madobsidian_exclusions.json` is a UTF-8 JSON object. Keys ar
 }
 ```
 
-Write the file by simple atomic replacement under the vault lock. Synchronize it across all four devices. Removing an entry manually authorizes retry. The format has no hashed keys, embedded encoding or migration from older files.
+Write the file by simple atomic replacement under the vault lock. Synchronize it across all four devices. A missing file or empty object means all paths may be considered. Reject malformed content before processing files and preserve it for correction. Edit the file between runs. Removing an entry authorizes retry. The format has no hashed keys, embedded encoding or migration from older files.
 
 If required preview generation fails, keep or safely restore the original in Incoming, leave its Markdown references intact, record the failure reason and continue with other eligible files. An ambiguous restoration follows manual recovery. Publish only objects with their required preview.
 

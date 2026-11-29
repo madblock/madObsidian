@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from madobsidian.config import AppConfig, DEFAULT_CONFIG, resolve_incoming, resolve_vault_directory
-from madobsidian.exclusions import ExclusionsError, append_exclusion, exclusion_path, load_exclusions
+from madobsidian.exclusions import ExclusionsError, exclusion_path, load_exclusions, record_exclusion
 from madobsidian.filenames import filename_problem, portable_candidates, storage_name
 from madobsidian.markdown import references
 from madobsidian.synchronization import check_sync_state, conflict_copy
@@ -718,7 +718,8 @@ def recover_transactions(vault: str | Path, *, dry_run: bool = False,
         root = Path(vault).resolve()
         check_sync_state(root, resolve_incoming(root, config or DEFAULT_CONFIG))
         try:
-            return _recover_locked(vault, dry_run=dry_run, config=config, only_source=only_source)
+            exclusions = load_exclusions(exclusion_path(root))
+            return _recover_locked(root, exclusions, dry_run=dry_run, config=config, only_source=only_source)
         except IncompleteRecovery:
             raise
         except OSError as error:
@@ -727,7 +728,7 @@ def recover_transactions(vault: str | Path, *, dry_run: bool = False,
             raise UnverifiableRecovery(f"Unverifiable recovery: {error}") from error
 
 
-def _recover_locked(vault: str | Path, *, dry_run: bool = False,
+def _recover_locked(vault: str | Path, exclusions: dict[str, str], *, dry_run: bool = False,
                     config: AppConfig | None = None,
                     only_source: str | None = None,
                     failure: str | None = None) -> tuple[list[dict[str, object]], set[str]]:
@@ -809,10 +810,10 @@ def _recover_locked(vault: str | Path, *, dry_run: bool = False,
                 data["phase"] = "rolled_back"
                 _write_journal(manifest, data)
                 try:
-                    append_exclusion(exclusion_path(root), source.relative_to(incoming).as_posix(),
-                                     message=data["failure"])
+                    record_exclusion(exclusion_path(root), exclusions, source.relative_to(incoming).as_posix(),
+                                     data["failure"])
                 except ExclusionsError as error:
-                    raise ImportError(f"Original restored but madobsidian_exclusions.ini update failed: {error}") from error
+                    raise ImportError(f"Original restored but madobsidian_exclusions.json update failed: {error}") from error
                 _checkpoint("rollback_exclusion_written")
                 for child in obj.iterdir():
                     if child != manifest:
@@ -863,7 +864,7 @@ def _managed_conflict(path: Path, root: Path, incoming: Path, objects: Path) -> 
     if original == exclusion_path(root):
         return True
     if (original.parent == root and original.suffix == ".tmp"
-            and original.name.startswith(".exclusions-")):
+            and original.name.startswith(f".{exclusion_path(root).stem}-")):
         return True
     if original.name.casefold().endswith(".md.madobsidian-tmp"):
         return True
@@ -948,13 +949,6 @@ def _import_vault_locked(vault: str | Path, *, dry_run: bool = False,
                              ImportError(f"Incoming directory is missing: {incoming}"), level="WARNING")
     error_log_path = root.parent / "import.log"
     batch = ImportBatchResult()
-    try:
-        recovery_rows, covered_sources = _recover_locked(root, dry_run=dry_run, config=config)
-        _reject_pending_transactions_outside(root, objects)
-    except Exception as error:
-        if not dry_run:
-            _append_import_error(error_log_path, None, error)
-        raise
     exclusions_file = exclusion_path(root)
     try:
         exclusions = load_exclusions(exclusions_file)
@@ -962,7 +956,13 @@ def _import_vault_locked(vault: str | Path, *, dry_run: bool = False,
         if not dry_run:
             _append_import_error(error_log_path, None, error)
         raise ImportError(str(error)) from error
-    excluded_filenames = set(exclusions.values())
+    try:
+        recovery_rows, covered_sources = _recover_locked(root, exclusions, dry_run=dry_run, config=config)
+        _reject_pending_transactions_outside(root, objects)
+    except Exception as error:
+        if not dry_run:
+            _append_import_error(error_log_path, None, error)
+        raise
     files = sorted((p for p in incoming.rglob("*") if not p.is_symlink() and p.is_file()), key=lambda p: str(p).casefold())
     uncovered_files = [p for p in files if p.relative_to(root).as_posix() not in covered_sources]
 
@@ -982,7 +982,7 @@ def _import_vault_locked(vault: str | Path, *, dry_run: bool = False,
         else:
             try:
                 if transaction_started:
-                    recovered, _ = _recover_locked(root, config=config, only_source=relative_path, failure=reason)
+                    recovered, _ = _recover_locked(root, exclusions, config=config, only_source=relative_path, failure=reason)
                     if any(row.get("state") == "completed" for row in recovered):
                         raise ImportError("Object was already published and finalized during recovery")
                 restored = (_source_matches(source, size, digest)
@@ -997,10 +997,11 @@ def _import_vault_locked(vault: str | Path, *, dry_run: bool = False,
             else:
                 state = "rolled_back" if transaction_started else "failed"
                 try:
-                    append_exclusion(exclusions_file, source.relative_to(incoming).as_posix(), message=reason or type(error).__name__)
+                    record_exclusion(exclusions_file, exclusions, source.relative_to(incoming).as_posix(),
+                                     reason or type(error).__name__)
                 except ExclusionsError as exclusion_error:
                     reason = (
-                        f"Import failed; original was restored and verified, but madobsidian_exclusions.ini update failed: "
+                        f"Import failed; original was restored and verified, but madobsidian_exclusions.json update failed: "
                         f"{exclusion_error}"
                     )
         _append_import_error(error_log_path, source, ImportError(reason))
@@ -1010,10 +1011,10 @@ def _import_vault_locked(vault: str | Path, *, dry_run: bool = False,
     file_sizes: dict[Path, int] = {}
     for path in uncovered_files:
         filename = path.relative_to(incoming).as_posix()
-        if filename in excluded_filenames:
+        if filename in exclusions:
             batch.ignored.append({
                 "source": path.relative_to(incoming).as_posix(),
-                "reason": "listed in madobsidian_exclusions.ini",
+                "reason": "listed in madobsidian_exclusions.json",
             })
             continue
         size: int | None = None
@@ -1090,7 +1091,7 @@ def _import_vault_locked(vault: str | Path, *, dry_run: bool = False,
             message = "Ambiguous Markdown reference; conflicts with " + ", ".join(others)
             if not dry_run:
                 try:
-                    append_exclusion(exclusions_file, identity, "nfc_ambiguity", message)
+                    record_exclusion(exclusions_file, exclusions, identity, message)
                 except ExclusionsError as error:
                     _append_import_error(error_log_path, source, error)
                     batch.failures.append({"source": identity, "reason": str(error), "serious": True})
@@ -1127,7 +1128,7 @@ def _import_vault_locked(vault: str | Path, *, dry_run: bool = False,
             result = _import_file(root, source, objects, identifier=uuid.UUID(identifier), transaction=manifest,
                                   archive_name=candidate["archive_name"], config=config)
             published = True
-            _recover_locked(root, config=config, only_source=source_rel)
+            _recover_locked(root, exclusions, config=config, only_source=source_rel)
             row["id"] = result.metadata.id
             batch.append(row)
         except Exception as error:

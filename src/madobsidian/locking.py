@@ -1,56 +1,16 @@
-"""Cross-platform process locks used by vault imports and exclusion updates."""
+"""Non-blocking local coordination for operations on one vault."""
 
 from __future__ import annotations
 
-import errno
 import hashlib
 import os
-import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
 
-@contextmanager
-def process_lock(path: Path) -> Iterator[None]:
-    """Acquire a persistent byte/file lock; the lock file is never removed."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    stream = path.open("a+b")
-    try:
-        if os.name == "nt":
-            import msvcrt
-
-            stream.seek(0, os.SEEK_END)
-            if stream.tell() == 0:
-                stream.write(b"\0")
-                stream.flush()
-            stream.seek(0)
-            while True:
-                try:
-                    msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
-                    break
-                except OSError as error:
-                    if error.errno not in {errno.EACCES, errno.EDEADLK, errno.EAGAIN} and getattr(error, "winerror", None) not in {33, 36}:
-                        raise
-                    time.sleep(0.05)
-        else:
-            import fcntl
-
-            fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            if os.name == "nt":
-                import msvcrt
-
-                stream.seek(0)
-                msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                import fcntl
-
-                fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
-    finally:
-        stream.close()
+class VaultBusyError(OSError):
+    """Another process owns the local vault lock."""
 
 
 def vault_lock_path(vault: str | Path) -> Path:
@@ -63,6 +23,33 @@ def vault_lock_path(vault: str | Path) -> Path:
 
 @contextmanager
 def vault_import_lock(vault: str | Path) -> Iterator[None]:
-    """Serialize all import work for one resolved vault."""
-    with process_lock(vault_lock_path(vault)):
-        yield
+    """Acquire once. Closing the file also releases the OS lock after a crash."""
+    path = vault_lock_path(vault)
+    message = f"another madObsidian operation is running for {vault}"
+    with path.open("a+b") as stream:
+        if os.name == "nt":
+            import ctypes
+            import msvcrt
+            from ctypes.wintypes import HANDLE
+
+            # Use the native error code to distinguish contention from access denied.
+            kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+            handle = HANDLE(msvcrt.get_osfhandle(stream.fileno()))
+            if not kernel.LockFile(handle, 0, 0, 1, 0):
+                code = ctypes.get_last_error()
+                if code == 33:  # ERROR_LOCK_VIOLATION
+                    raise VaultBusyError(message)
+                raise ctypes.WinError(code)
+            try:
+                yield
+            finally:
+                if not kernel.UnlockFile(handle, 0, 0, 1, 0):
+                    raise ctypes.WinError(ctypes.get_last_error())
+        else:
+            import fcntl
+
+            try:
+                fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as error:
+                raise VaultBusyError(message) from error
+            yield

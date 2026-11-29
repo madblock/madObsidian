@@ -148,8 +148,8 @@ class VaultImportTests(unittest.TestCase):
             "Storage/Media.sync-conflict-peer", f"{obj}/originals/photo.sync-conflict-peer.jpg",
             f"{obj}/metadata.sync-conflict-peer.json", f"{obj}/transaction.sync-conflict-peer.json",
             "Storage/Media/.incomplete-stage/transaction.json.sync-conflict-peer.tmp",
-            "madobsidian_exclusions.sync-conflict-peer.ini",
-            ".exclusions-abc.sync-conflict-peer.tmp",
+            "madobsidian_exclusions.sync-conflict-peer.json",
+            ".madobsidian_exclusions-abc.sync-conflict-peer.tmp",
             "Folder/note.md.sync-conflict-peer.madobsidian-tmp",
             "Old/00000000-0000-4000-8000-000000000001/transaction.sync-conflict-peer.json",
             ".obsidian/.syncthing.workspace.json.tmp", "Folder/~syncthing~note.md.tmp",
@@ -258,8 +258,9 @@ class VaultImportTests(unittest.TestCase):
 
         self.assertEqual(len(rows), 0)
         self.assertEqual(note.read_text(encoding="utf-8"), original_reference)
-        records = (self.vault / "madobsidian_exclusions.ini").read_text(encoding="utf-8")
-        self.assertEqual(records.count('"reason": "nfc_ambiguity"'), 2)
+        records = json.loads((self.vault / "madobsidian_exclusions.json").read_text(encoding="utf-8"))
+        self.assertEqual(set(records), {composed_name, decomposed_name})
+        self.assertTrue(all("Ambiguous" in reason for reason in records.values()))
         self.assertTrue(first.exists() and second.exists())
         with mock.patch("madobsidian.importer._sha256", side_effect=AssertionError("unexpected hash")):
             self.assertEqual(len(import_vault(self.vault).ignored), 2)
