@@ -1,36 +1,38 @@
-"""Recognize visible Syncthing conflict and partial-transfer artifacts."""
+"""Recognize Syncthing artifacts by their sibling filenames."""
 
-import os
-from collections.abc import Callable
+import re
 from pathlib import Path
 
 
-def conflict_copy(name: str) -> bool:
-    return ".sync-conflict-" in name.casefold()
+def transfer_target(name: str) -> str | None:
+    for prefix in (".syncthing.", "~syncthing~"):
+        if name.casefold().startswith(prefix) and name.casefold().endswith(".tmp"):
+            return name[len(prefix):-4]
+    return None
 
 
-def _unfinished_transfer(name: str) -> bool:
-    name = name.casefold()
-    return name.startswith((".syncthing.", "~syncthing~")) and name.endswith(".tmp")
+def artifact_target(name: str) -> str | None:
+    target = transfer_target(name)
+    original, count = re.subn(r"\.sync-conflict-[^.]+", "", target or name, flags=re.I)
+    if original in {"", ".", ".."} or Path(original).name != original:
+        return None
+    return original if count else target
 
 
 def sync_artifact(name: str) -> bool:
-    return conflict_copy(name) or _unfinished_transfer(name)
+    return artifact_target(name) is not None
 
 
-def check_sync_state(root: Path, incoming: Path, *, managed_conflict: Callable[[Path], bool] | None = None) -> None:
-    def inaccessible(error: OSError) -> None:
-        raise error
+def sibling_artifact(path: Path, *, transfers_only: bool = False) -> Path | None:
+    if path.parent.is_dir():
+        for sibling in path.parent.iterdir():
+            target = transfer_target(sibling.name) if transfers_only else artifact_target(sibling.name)
+            if target and sibling.parent / target == path:
+                return sibling
+    return None
 
-    for directory, dirs, files in os.walk(root, onerror=inaccessible, followlinks=False):
-        for name in dirs + files:
-            path = Path(directory) / name
-            if _unfinished_transfer(name):
-                if path.parent.is_relative_to(incoming) and not conflict_copy(name):
-                    continue
-            elif conflict_copy(name):
-                if managed_conflict is not None and not managed_conflict(path):
-                    continue
-            else:
-                continue
-            raise OSError(f"Syncthing conflict or unfinished transfer requires attention: {path}")
+
+def check_siblings(path: Path, *, transfers_only: bool = False) -> None:
+    artifact = sibling_artifact(path, transfers_only=transfers_only)
+    if artifact:
+        raise OSError(f"Pending synchronization requires attention: {artifact}")

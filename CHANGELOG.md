@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Markdown conflict copies now participate in imports. Removed the allow_unrelated_syncthing_conflicts option and the vault-wide synchronization preflight. Conflicted or transferring Incoming media can retry automatically.
+
 - Import hashes each staged original once. Recovery restores unpublished originals for retry and finishes published note updates using the recorded layout, including after import preferences change.
 
 - Replaced hashed INI exclusions with a shared UTF-8 JSON map of Incoming-relative paths to failure reasons. Edit the file between runs to retry a file.

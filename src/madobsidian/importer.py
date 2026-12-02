@@ -20,7 +20,7 @@ from madobsidian.config import AppConfig, DEFAULT_CONFIG, ToolsConfig, resolve_i
 from madobsidian.exclusions import ExclusionsError, exclusion_path, load_exclusions, record_exclusion
 from madobsidian.filenames import filename_problem, portable_candidates, storage_name
 from madobsidian.markdown import references
-from madobsidian.synchronization import check_sync_state, conflict_copy
+from madobsidian.synchronization import artifact_target, check_siblings, sibling_artifact, sync_artifact
 from madobsidian.locking import vault_import_lock
 from madobsidian.previews import REGISTERED_IMAGE_EXTENSIONS, generate_preview
 from madobsidian.video_previews import VIDEO_EXTENSIONS, generate_video_preview
@@ -190,12 +190,46 @@ def _import_file(vault: Path, objects: Path, transaction: dict[str, object], con
         raise RecoveryError(f"Published object {obj} needs finalization: {error}") from error
 
 
+_INTERNAL_DIRS = {".stversions", ".obsidian", ".stfolder", ".git", ".sttrash"}
+
+
+def _note_references(vault: Path, objects: Path, incoming: Path):
+    by_name = {}
+
+    def fail(error):
+        raise error
+
+    for directory, dirs, files in os.walk(vault, onerror=fail):
+        parent = Path(directory)
+        dirs[:] = sorted(name for name in dirs if name.casefold() not in _INTERNAL_DIRS
+                         and not name.startswith(".incomplete-") and parent / name not in (objects, incoming)
+                         and not (parent / name).is_symlink())
+        for name in sorted(files):
+            note = parent / name
+            if note.suffix.casefold() != ".md" or note.is_symlink() or not note.is_file():
+                continue
+            relative = note.relative_to(vault).as_posix()
+            _safe_relative(vault, relative, label="Markdown")
+            try:
+                with note.open(encoding="utf-8", newline="") as stream:
+                    text = stream.read()
+            except (OSError, UnicodeError) as error:
+                raise ImportError(f"Cannot read note {note}: {error}") from error
+            newline = "\r\n" if "\r\n" in text else "\n"
+            for match in references(text):
+                basename = match.target.replace("\\", "/").rsplit("/", 1)[-1]
+                key = unicodedata.normalize("NFC", basename)
+                by_name.setdefault(key, {}).setdefault(relative, []).append((match, newline))
+    return by_name
+
+
 def _markdown_plan(
     vault: Path,
     filename: str,
     identifier: str,
     is_large: bool,
     *,
+    note_references=None,
     eligible_names: list[str] | None = None,
     ambiguities: list[dict[str, object]] | None = None,
     archive_name: str | None = None,
@@ -212,15 +246,12 @@ def _markdown_plan(
         normalized_names.setdefault(unicodedata.normalize("NFC", Path(name).name), []).append(name)
     preview = _preview_name(filename)
     replacement = f"{objects_directory}/{identifier}/previews/{preview}" if is_large else f"{objects_directory}/{identifier}/shared/{archive_name or Path(filename).name}"
-    for note in sorted(vault.rglob("*.md"), key=lambda p: str(p).casefold()):
-        if note.is_symlink() or any(conflict_copy(part) for part in note.relative_to(vault).parts):
-            continue
-        _safe_relative(vault, note.relative_to(vault).as_posix(), label="Markdown")
-        with note.open("r", encoding="utf-8", newline="") as stream:
-            text = stream.read()
+    if note_references is None:
+        note_references = _note_references(vault, vault / objects_directory, vault / incoming_directory)
+    key = unicodedata.normalize("NFC", Path(filename).name)
+    for note_path, matches in note_references.get(key, {}).items():
         counts: dict[tuple[str, str], int] = {}
-        note_path = note.relative_to(vault).as_posix()
-        for match in references(text):
+        for match, newline in matches:
             target_part = match.target
             if match.markdown or target_part.startswith(("./", "../")):
                 target_part = posixpath.normpath(posixpath.join(posixpath.dirname(note_path), target_part))
@@ -238,7 +269,7 @@ def _markdown_plan(
                         if len(raw_exact) == 1:
                             selected = raw_exact[0] == filename
                         elif ambiguities is not None and filename == sorted(possible, key=lambda n: (unicodedata.normalize("NFC", n), n))[0]:
-                            ambiguities.append({"note": note.relative_to(vault).as_posix(), "reference": match.raw, "candidates": possible})
+                            ambiguities.append({"note": note_path, "reference": match.raw, "candidates": possible})
                 # Explicit paths outside Incoming retain the existing exact-path behavior: no match.
             else:
                 possible = normalized_names.get(normalized_target, [])
@@ -246,18 +277,17 @@ def _markdown_plan(
                     selected = possible[0] == filename
                 elif len(possible) > 1 and ambiguities is not None:
                     if filename in possible:
-                        ambiguities.append({"note": note.relative_to(vault).as_posix(), "reference": match.raw, "candidates": possible})
+                        ambiguities.append({"note": note_path, "reference": match.raw, "candidates": possible})
             if not selected:
                 continue
             old_link = match.raw
             new_link = match.render(replacement, note_path)
             if is_large:
                 new_link += f"\n\n[original](madobsidian://{identifier})"
-            newline = "\r\n" if "\r\n" in text else "\n"
             new_link = new_link.replace("\n", newline)
             counts[(old_link, new_link)] = counts.get((old_link, new_link), 0) + 1
         if counts:
-            changes[note.relative_to(vault).as_posix()] = [
+            changes[note_path] = [
                 {"old": old, "new": new, "count": count}
                 for (old, new), count in counts.items()
             ]
@@ -372,8 +402,10 @@ def _validate_transaction(data: dict[str, object], vault: Path, object_dir: Path
         raise ImportError("Transaction journal has no intended Markdown changes")
     for note_rel, edits in data["markdown"].items():
         note = _safe_relative(vault, note_rel, label="Markdown")
-        if any(conflict_copy(part) for part in note.relative_to(vault).parts):
-            raise ImportError(f"Transaction journal targets a Syncthing conflict copy: {note}")
+        if (note.is_relative_to(object_dir.parent) or note.is_relative_to(incoming)
+                or any(part.casefold() in _INTERNAL_DIRS or part.startswith(".incomplete-")
+                       for part in note.relative_to(vault).parts[:-1])):
+            raise ImportError(f"Journal targets a note outside active note directories: {note}")
         if note.suffix.casefold() != ".md" or not isinstance(edits, list) or not edits:
             raise ImportError("Transaction journal contains an invalid Markdown entry")
         seen = set()
@@ -509,6 +541,7 @@ def _finish_notes(vault: Path, obj: Path, data: dict[str, object], *, dry_run: b
     planned: list[tuple[Path, str, str]] = []
     for note_rel, edits in data["markdown"].items():
         note = _safe_relative(vault, note_rel, label="Markdown")
+        check_siblings(note, transfers_only=True)
         if not note.is_file():
             raise ImportError(f"Markdown recovery conflict; note is missing: {note}")
         with note.open("r", encoding="utf-8", newline="") as stream:
@@ -532,7 +565,6 @@ def recover_transactions(vault: str | Path, *, dry_run: bool = False,
         config = config or DEFAULT_CONFIG
         incoming = resolve_incoming(root, config)
         objects = resolve_vault_directory(root, config.general.objects_directory)
-        check_sync_state(root, incoming)
         return _recover_locked(root, incoming, objects, config.tools, dry_run=dry_run, only_source=only_source)
 
 
@@ -546,6 +578,8 @@ def _recover_locked(root: Path, incoming: Path, objects: Path, tools: ToolsConfi
     if not objects.exists():
         return rows, covered
     for obj in sorted(objects.iterdir()):
+        if sync_artifact(obj.name):
+            continue
         staging = obj.name.startswith(".incomplete-")
         manifest = obj / "transaction.json"
         if obj.is_symlink():
@@ -565,6 +599,18 @@ def _recover_locked(root: Path, incoming: Path, objects: Path, tools: ToolsConfi
             if only_source is not None and data.get("source") != only_source:
                 continue
             _validate_transaction(data, root, obj, incoming)
+            check_siblings(obj)
+            original = obj / data["original_path"]
+            for path in (manifest, obj / "metadata.json", original.parent, original):
+                check_siblings(path)
+            if staging:
+                source = root / data["source"]
+                while source != root:
+                    check_siblings(source)
+                    source = source.parent
+            elif data["original_path"].startswith("originals/"):
+                check_siblings(obj / "previews")
+                check_siblings(obj / "previews" / _preview_name(Path(data["original_path"]).name))
             if staging:
                 _rollback_stage(root, obj, data, dry_run=dry_run)
                 action = "restore original in Incoming and remove unpublished stage"
@@ -585,33 +631,6 @@ def _is_uuid_name(value: str) -> bool:
         return str(uuid.UUID(value)) == value
     except ValueError:
         return False
-
-
-def _managed_conflict(path: Path, root: Path, incoming: Path, objects: Path) -> bool:
-    # Syncthing inserts a dot-delimited conflict marker before the original extension.
-    first, *parts = path.name.split(".")
-    parts = [part for part in parts if not part.casefold().startswith("sync-conflict-")]
-    original_name = ".".join([first, *parts])
-    original = path.parent / original_name
-    for directory in (incoming, objects):
-        if path.is_relative_to(directory) or directory.is_relative_to(path):
-            return True
-        if original_name and directory.is_relative_to(original):
-            return True
-    if original == exclusion_path(root):
-        return True
-    if (original.parent == root and original.suffix == ".tmp"
-            and original.name.startswith(f".{exclusion_path(root).stem}-")):
-        return True
-    if original.name.casefold().endswith(".md.madobsidian-tmp"):
-        return True
-    # Recovery also recognizes stages and UUID journals from a previous objects_directory.
-    if any(part.startswith(".incomplete-") for part in path.parent.relative_to(root).parts):
-        return True
-    if original.name.startswith(".incomplete-") and (path.is_dir() or original.is_dir()):
-        return True
-    return (original.name in {"transaction.json", "transaction.json.tmp", "metadata.json"}
-            and _is_uuid_name(original.parent.name))
 
 
 def _reject_pending_transactions_outside(vault: Path, objects: Path) -> None:
@@ -639,6 +658,8 @@ def _reject_pending_transactions_outside(vault: Path, objects: Path) -> None:
         retained: list[str] = []
         for name in directories:
             child = current / name
+            if name.casefold() in _INTERNAL_DIRS:
+                continue
             if child.is_symlink():
                 if name.startswith(".incomplete-") or _is_uuid_name(name):
                     raise ImportError(f"Unsafe transaction-like directory outside configured objects: {child}")
@@ -672,11 +693,6 @@ def _import_vault_locked(vault: str | Path, *, dry_run: bool = False,
     root = root.resolve()
     incoming = resolve_incoming(root, config)
     objects = resolve_vault_directory(root, config.general.objects_directory)
-    check_sync_state(
-        root, incoming,
-        managed_conflict=(lambda path: _managed_conflict(path, root, incoming, objects))
-        if config.general.allow_unrelated_syncthing_conflicts else None,
-    )
     incoming_relative = incoming.relative_to(root).as_posix()
     objects_relative = objects.relative_to(root).as_posix()
     if not incoming.exists():
@@ -686,6 +702,7 @@ def _import_vault_locked(vault: str | Path, *, dry_run: bool = False,
     batch = ImportBatchResult()
     exclusions_file = exclusion_path(root)
     try:
+        check_siblings(exclusions_file, transfers_only=True)
         exclusions = load_exclusions(exclusions_file)
     except ExclusionsError as error:
         if not dry_run:
@@ -697,7 +714,15 @@ def _import_vault_locked(vault: str | Path, *, dry_run: bool = False,
         if not dry_run:
             _append_import_error(error_log_path, None, error)
         raise
-    files = sorted((p for p in incoming.rglob("*") if not p.is_symlink() and p.is_file()), key=lambda p: str(p).casefold())
+    entries = list(incoming.rglob("*"))
+    files = sorted((p for p in entries if not p.is_symlink() and p.is_file()), key=lambda p: str(p).casefold())
+    affected = {path.with_name(target) for path in entries if (target := artifact_target(path.name))}
+    directory = incoming
+    while directory != root:
+        if sibling_artifact(directory):
+            affected.add(incoming)
+            break
+        directory = directory.parent
     uncovered_files = [p for p in files if p.relative_to(root).as_posix() not in covered_sources]
 
     def report_failure(source: Path, relative_path: str, size: int | None, error: Exception) -> None:
@@ -719,6 +744,11 @@ def _import_vault_locked(vault: str | Path, *, dry_run: bool = False,
     file_sizes: dict[Path, int] = {}
     for path in uncovered_files:
         filename = path.relative_to(incoming).as_posix()
+        if affected.intersection(path.parents) or any(sync_artifact(part) for part in path.relative_to(incoming).parts):
+            affected.add(path)
+        if path in affected:
+            batch.skipped.append({"source": filename, "reason": "Syncthing conflict or unfinished transfer"})
+            continue
         if filename in exclusions:
             batch.ignored.append({
                 "source": path.relative_to(incoming).as_posix(),
@@ -742,11 +772,12 @@ def _import_vault_locked(vault: str | Path, *, dry_run: bool = False,
         file_sizes[path] = size
         media_files.append(path)
 
-    candidate_names = [p.relative_to(incoming).as_posix() for p in files
+    candidate_names = [p.relative_to(incoming).as_posix() for p in sorted(set(files) | affected)
                        if _media_kind(p.name) and not any(part.startswith(".") for part in p.relative_to(incoming).parts)]
     candidate_plans: dict[Path, dict[str, object]] = {}
     ambiguous_names: set[str] = set()
     occupants = [p.relative_to(incoming).as_posix() for p in files]
+    note_references = _note_references(root, objects, incoming) if media_files else {}
     for source in media_files:
         size = file_sizes[source]
         source_rel = source.relative_to(root).as_posix()
@@ -759,7 +790,7 @@ def _import_vault_locked(vault: str | Path, *, dry_run: bool = False,
             reference_plan = _markdown_plan(
                 root, source.relative_to(incoming).as_posix(), identifier,
                 size >= config.general.small_file_threshold_bytes,
-                eligible_names=candidate_names,
+                eligible_names=candidate_names, note_references=note_references,
                 ambiguities=ambiguities,
                 archive_name=archive_name,
                 objects_directory=objects_relative,
@@ -794,7 +825,7 @@ def _import_vault_locked(vault: str | Path, *, dry_run: bool = False,
             others = sorted({name for plan in candidate_plans.values() for issue in plan["ambiguities"]
                              if identity in issue["candidates"] for name in issue["candidates"] if name != identity})
             message = "Ambiguous Markdown reference; conflicts with " + ", ".join(others)
-            if not dry_run:
+            if not dry_run and not any(incoming / name in affected for name in others):
                 try:
                     record_exclusion(exclusions_file, exclusions, identity, message)
                 except ExclusionsError as error:

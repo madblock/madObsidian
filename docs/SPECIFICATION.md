@@ -1,6 +1,6 @@
 # madObsidian specification
 
-This document defines the approved target for one trusted user with one vault. The existing CLI already imports referenced media and produces previews. The CLI verifies UUID objects directly. Conflict handling changes, retrieval services and the plugin are pending. Consult the [progress record](PROGRESS.md) for implementation status and the [README](../README.md) for commands supported today.
+This document defines the approved target for one trusted user with one vault. The existing CLI already imports referenced media and produces previews. The CLI verifies UUID objects directly. Retrieval services and the plugin are pending. Consult the [progress record](PROGRESS.md) for implementation status and the [README](../README.md) for commands supported today.
 
 ## Operating model
 
@@ -29,7 +29,7 @@ Resolve a known UUID at `<objects_directory>/<uuid>/metadata.json`. The required
 | Below threshold | `metadata.json` and `shared/<filename>` | Link or embed the shared original. |
 | At or above threshold | `metadata.json`, `originals/<filename>` and `previews/preview.webp` or `previews/preview.mp4` | Display or link the preview and provide a stable `madobsidian://UUID` link to the original. |
 
-Keep the Incoming fallback and objects path, small-file threshold, image and video dimensions, WebP quality and method, video CRF and preset, watermark settings and useful FFmpeg/FFprobe executable overrides. Keep Obsidian's in-vault attachment folder precedence. WebP, MP4, H.264 and AAC are fixed. Task 5 removes the current `allow_unrelated_syncthing_conflicts` switch. Report misconfiguration in terms of the setting the user can fix.
+Keep the Incoming fallback and objects path, small-file threshold, image and video dimensions, WebP quality and method, video CRF and preset, watermark settings and useful FFmpeg/FFprobe executable overrides. Keep Obsidian's in-vault attachment folder precedence. WebP, MP4, H.264 and AAC are fixed. Report misconfiguration in terms of the setting the user can fix.
 
 ## Import selection and Markdown
 

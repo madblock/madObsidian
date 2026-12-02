@@ -45,7 +45,7 @@ Built-in defaults apply when you omit `--config`. To override them, copy [config
 
 | Section | Current defaults |
 | --- | --- |
-| `general` | `incoming_directory = Incoming`, `objects_directory = objects`, `small_file_threshold_bytes = 256000`, `allow_unrelated_syncthing_conflicts = false` |
+| `general` | `incoming_directory = Incoming`, `objects_directory = objects`, `small_file_threshold_bytes = 256000` |
 | `images` | `max_dimension = 960`, `quality = 85`, `method = 6` |
 | `videos` | `max_dimension = 400`, `video_crf = 25`, `preset = medium` |
 | `watermark` | `enabled = true`, `font = bundled`, `position = bottom-left`, `font_size = auto`, `opacity = auto`, `margin = auto` |
@@ -55,7 +55,7 @@ Image previews use WebP. Video previews use H.264 in MP4 with AAC when audio is 
 
 For each executable, the corresponding `MADOBSIDIAN_FFMPEG` or `MADOBSIDIAN_FFPROBE` environment variable takes precedence over the INI setting. The default uses `PATH`. Relative executable paths in the INI resolve from its directory. The watermark uses bundled DejaVu Sans by default. [Font license](src/madobsidian/assets/DEJAVU-LICENSE.txt)
 
-The current importer blocks on visible conflict copies by default. Enabling `allow_unrelated_syncthing_conflicts` admits unrelated conflicts, but still skips conflict notes and can block on unrelated unfinished transfers. The target removes this switch and includes active links in conflict notes.
+Import and dry-run read active references in ordinary Markdown notes and Syncthing conflict notes alike. Discovery skips the resolved Incoming and objects directories, unpublished stages, symlinks, and directories named .obsidian, .stversions, .stfolder, .sttrash or .git. Incoming is reserved for media. Recognizable conflict copies and unfinished transfers defer the affected media until a later run. A conflict in shared exclusions or an unresolved transaction input requires attention. Unrelated archive and workspace conflicts allow import to proceed.
 
 ## Deployment on the four devices
 
@@ -75,7 +75,7 @@ On **VPS and Android only**, also exclude the large-original directories.
 /objects/*/originals
 ```
 
-Adjust the prefix for a custom objects path. Leave Incoming and the shared exclusions file synchronized. Keep logs, locks, machine configuration, caches and cache inventories local. A pending journal synchronizes with its published UUID directory. Rerun import on a permanent archive host after convergence to finish pending note edits. Confirm the actual ignore rules and the full-archive synchronization path between Windows and Pi on real infrastructure. A VPS that excludes large originals cannot relay those files.
+These root-anchored patterns match the named directories and all their contents. Replace /objects with the vault-relative archive prefix for a custom objects path. [Syncthing ignore patterns](https://docs.syncthing.net/users/ignoring.html#patterns) Leave Incoming and the shared exclusions file synchronized. Keep logs, locks, machine configuration, caches and cache inventories local. A pending journal synchronizes with its published UUID directory. Rerun import on a permanent archive host after convergence to finish pending note edits. Confirm the actual ignore rules and the full-archive synchronization path between Windows and Pi on real infrastructure. A VPS that excludes large originals cannot relay those files.
 
 ## Engineering documentation
 
