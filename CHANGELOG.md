@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Import hashes each staged original once. Recovery restores unpublished originals for retry and finishes published note updates using the recorded layout, including after import preferences change.
+
 - Replaced hashed INI exclusions with a shared UTF-8 JSON map of Incoming-relative paths to failure reasons. Edit the file between runs to retry a file.
 - Import, recovery and verification now try one local vault lock. A busy scheduled import reports a skip and exits successfully. Removed the separate exclusions lock and automatic lock waits.
 

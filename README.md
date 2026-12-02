@@ -75,7 +75,7 @@ On **VPS and Android only**, also exclude the large-original directories.
 /objects/*/originals
 ```
 
-Adjust the prefix for a custom objects path. Leave Incoming and the shared exclusions file synchronized. Keep logs, locks, machine configuration, caches and cache inventories local. Currently the importer keeps a journal inside the object through publication. Its future placement will be decided with recovery. Confirm the actual ignore rules and the full-archive synchronization path between Windows and Pi on real infrastructure. A VPS that excludes large originals cannot relay those files.
+Adjust the prefix for a custom objects path. Leave Incoming and the shared exclusions file synchronized. Keep logs, locks, machine configuration, caches and cache inventories local. A pending journal synchronizes with its published UUID directory. Rerun import on a permanent archive host after convergence to finish pending note edits. Confirm the actual ignore rules and the full-archive synchronization path between Windows and Pi on real infrastructure. A VPS that excludes large originals cannot relay those files.
 
 ## Engineering documentation
 

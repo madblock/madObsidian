@@ -12,7 +12,7 @@ from unittest import mock
 
 from madobsidian.cli import main
 from madobsidian.exclusions import exclusion_path, load_exclusions
-from madobsidian.importer import import_vault
+from madobsidian.importer import import_vault, recover_transactions
 
 
 class ImportFailureTests(unittest.TestCase):
@@ -42,7 +42,7 @@ class ImportFailureTests(unittest.TestCase):
             mock.patch("madobsidian.importer.generate_video_preview", return_value=None),
         )
 
-    def test_preview_failure_restores_and_hash_verifies_original(self) -> None:
+    def test_preview_failure_restores_original(self) -> None:
         source = self.add_file("broken.jpg", b"original bytes")
         original_hash = hashlib.sha256(source.read_bytes()).hexdigest()
         with self.previews_fail_for({source.name})[0], self.previews_fail_for({source.name})[1]:
@@ -99,7 +99,7 @@ class ImportFailureTests(unittest.TestCase):
         digest = hashlib.sha256(source.read_bytes()).hexdigest()
         first, second = self.previews_fail_for({source.name})
         with first, second, mock.patch(
-            "madobsidian.importer._restore_moved_staging_original",
+            "madobsidian.importer._rollback_stage",
             side_effect=OSError("simulated rollback failure"),
         ):
             batch = import_vault(self.vault)
@@ -116,7 +116,7 @@ class ImportFailureTests(unittest.TestCase):
         self.assertEqual(hashlib.sha256(staged_original.read_bytes()).hexdigest(), digest)
         self.assertTrue((stages[0] / "transaction.json").is_file())
 
-        recovered, _ = __import__("madobsidian.importer", fromlist=["recover_transactions"]).recover_transactions(self.vault)
+        recovered, _ = recover_transactions(self.vault)
         self.assertEqual(len(recovered), 1)
         self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), digest)
         self.assertFalse(list((self.vault / "objects").glob(".incomplete-*")))

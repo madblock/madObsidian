@@ -1,16 +1,16 @@
 # Implementation plan
 
-Develop on `develop`. Tasks 1 through 3 are complete. Task 4 is next. The conflict switch stays with the behavior it controls until Task 5. Each implementation task updates its affected tests and documentation.
+Develop on `develop`. Tasks 1 through 4 are complete. Task 5 is next. The conflict switch stays with the behavior it controls until Task 5. Each implementation task updates its affected tests and documentation.
 
 | Task | Deliverable and check |
 | --- | --- |
 | 1. Documentation rebaseline | Record the personal-use architecture, current behavior and verification gaps. Check links, scope and Git whitespace. Documentation only. |
 | 2. Archive and configuration | Complete. The CLI verifies the current UUID layout using recorded original paths. Preview formats and codecs are fixed in code. |
 | 3. Exclusions and lock | Complete. Shared JSON exclusions support manual retry. One non-blocking vault lock protects import, recovery and verification. |
-| 4. Import and recovery | Design journal placement across publication and synchronization. Replace phase tracking with staging versus UUID location, a small journal and one normal original hash. Exercise safe restoration, partial note updates, repeated recovery and an occupied destination. |
+| 4. Import and recovery | Complete. Stage location and journal presence determine recovery. Normal import hashes the staged original once. Windows tests cover restoration, interrupted publication and note replay. |
 | 5. Markdown and conflicts | Share candidate selection between import and dry-run. Discover active note references without rescanning every note per candidate. Include conflict notes, skip backup and internal trees, localize transfer checks and remove the conflict option. |
 | 6. Runtime media checks | Replace full timeline comparisons on the import path with lightweight stream checks. Preserve encoding and watermark behavior, including timing information currently used for the watermark. Exercise real VFR, duration and A/V fixtures. |
-| 7. Test cleanup and platform integration | Remove remaining obsolete compatibility cases, redundant fault permutations and the routine Syncthing loopback requirement. Resolve the order-dependent recovery assertion. Run full Windows and Raspberry Pi suites and record actual results. |
+| 7. Test cleanup and platform integration | Remove remaining obsolete compatibility cases, redundant fault permutations and the routine Syncthing loopback requirement. Run full Windows and Raspberry Pi suites and record actual results. |
 | 8. First vault import and real sync | With separate authorization for infrastructure and production data, verify actual ignore rules and the Windows–Pi full-archive path. Review dry-run, perform the first real import and check convergence and device-local exclusions on all four devices. |
 | 9. Plugin prototype | Test UUID link activation, opening a local original, downloading with progress and storing/reopening a file on Android. Use the results to settle plugin and filesystem integration. |
 | 10. Pi retrieval and VPS proxy | Implement authenticated read-only UUID retrieval and proxy cache hits/misses. Finalize routes and authentication. Confirm the proxy cache stays outside the vault. |

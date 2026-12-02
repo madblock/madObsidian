@@ -1,6 +1,6 @@
 # madObsidian specification
 
-This document defines the approved target for one trusted user with one vault. The existing CLI already imports referenced media and produces previews. The CLI verifies UUID objects directly. New recovery and conflict behavior, retrieval services and the plugin are pending. Consult the [progress record](PROGRESS.md) for implementation status and the [README](../README.md) for commands supported today.
+This document defines the approved target for one trusted user with one vault. The existing CLI already imports referenced media and produces previews. The CLI verifies UUID objects directly. Conflict handling changes, retrieval services and the plugin are pending. Consult the [progress record](PROGRESS.md) for implementation status and the [README](../README.md) for commands supported today.
 
 ## Operating model
 
@@ -17,7 +17,7 @@ Only one device imports at a time. Let synchronization converge before switching
 
 - **All four devices** synchronize Markdown notes, the entire resolved Incoming directory, per-object metadata, optimized previews, small archived originals and the vault-root failed-import exclusions file.
 - **Windows and Pi** synchronize the complete permanent archive, including large originals. VPS and Android exclude each published object's `originals/` directory and fetch large originals on demand.
-- **Local only** includes unpublished staging on every device, caches and their inventories, logs, locks and machine configuration. Prefer local recovery artifacts where practical. Task 4 settles where a journal lives across publication and how synchronization interacts with recovery.
+- **Local only** includes unpublished staging on every device, caches and their inventories, logs, locks and machine configuration. The journal stays inside the object. Publication makes a pending journal eligible to synchronize with its object.
 - Use simple directory exclusions. The actual ignore rules, peers and route for Windows–Pi full-archive synchronization require real-device verification.
 
 ## Objects, links and configuration
@@ -43,20 +43,36 @@ Skip affected Incoming media while conflicted or incomplete. Other eligible file
 
 Acquire one local per-vault OS lock for archive-modifying operations, including recovery and exclusion updates. Attempt acquisition once. A busy import reports a skip and exits successfully. Read-only verification uses the same lock and returns a nonzero status if it cannot run. Status needs no lock. The persistent lock file lives beside the vault and the OS releases ownership when the process exits. The operator coordinates devices. A separate exclusions lock, distributed locks and retry queues have no role.
 
-1. Identify the eligible original and its targeted note edits. Record sufficient recovery information to locate the original and finish those edits.
-2. Move the original into unpublished staging with a same-filesystem, no-overwrite rename. Compute the original's SHA-256 once on a normal successful import. Initial hashing and journaling may be reordered if recovery still protects the original.
-3. Generate the required preview and write object metadata. Publish the prepared staging directory with a no-overwrite rename to its UUID.
-4. Apply targeted Markdown edits atomically. Remove the journal once all pending work completes.
+1. Plan the UUID, portable archive filename, storage class and counted edits to active references. Create `objects/.incomplete-<uuid>/` and write its `transaction.json` atomically before moving the original.
+2. Rename the original into staging without overwriting. Hash the staged original once, generate any required preview and write `metadata.json` with the original's SHA-256. Publish by renaming the whole stage to `objects/<uuid>/` without overwriting. Both moves require the same filesystem.
+3. Apply the planned edits to the current notes by atomic replacement. Remove the journal after the final note succeeds. A published UUID directory without a journal represents a completed import.
 
-Use directory location and journal presence to decide what remains. Keep journal contents small and use atomic file replacement where an existing file changes.
+A small-file import writes this UTF-8 journal once before moving the original.
 
-| State after interruption | Recovery action |
+```json
+{
+  "id": "16f4ef43-d6e3-43c1-8c37-a2ae9a59927f",
+  "source": "Incoming/photo.jpg",
+  "original_path": "shared/photo.jpg",
+  "size_bytes": 4352,
+  "markdown": {
+    "Notes/day.md": [
+      {"old": "[[photo.jpg]]", "new": "[[objects/16f4ef43-d6e3-43c1-8c37-a2ae9a59927f/shared/photo.jpg]]", "count": 1}
+    ]
+  }
+}
+```
+
+Source and note paths are vault-relative. The object-relative `original_path` records the import-time storage decision. The byte count detects a truncated or unexpected original before restoring or finalizing. The edit counts distinguish pending references from ones already replaced. Completed object metadata remains authoritative.
+
+| Location at the start of import | Recovery |
 | --- | --- |
-| Unpublished staging | Restore the original to its Incoming path when safe. Respect an occupied destination and preserve conflicting evidence. |
-| Published UUID with a pending journal | Finish outstanding note edits when they can be identified safely. Recognize edits already applied, including after a partial update of several notes. |
-| Missing or conflicting evidence in either location | Preserve available originals and recovery information. Report the affected paths for manual intervention. |
+| Unpublished stage | Restore the staged original to the recorded Incoming path by no-overwrite rename. If both copies exist, compare their sizes and hashes before discarding a redundant copy. If the original is already in Incoming, clean up recognized staging artifacts. Keep the journal until cleanup finishes. An empty abandoned stage can be removed. |
+| Published UUID with a journal | Check the recorded layout against metadata, the original's size and the required preview. On replay, validate the existing preview before editing notes. Apply outstanding replacements to active references and retain unrelated text. Replaying a fully updated note leaves it alone. |
 
-Recovery can recalculate a checksum to resolve uncertainty. Never automatically discard potentially unique original media. Report per-file failures and continue independent work where practical.
+An interrupted rollback leaves the original eligible for the next import. A known processing failure is excluded only after the original is safe in Incoming. Unknown staging contents, malformed journals, conflicting originals, missing object files or changed reference counts stop recovery and identify the paths to inspect. Preserve the files and journal for manual investigation. A dry-run lists pending recovery separately from new imports and skips preview decoding. Explicit `verify` provides full original-content integrity checks.
+
+Finish published transactions on a permanent archive host after synchronization converges. Recovery uses the recorded layout and existing preview across changes to import preferences. A changed Incoming or objects directory may require restoring the original path configuration.
 
 ## Shared failed-import exclusions
 

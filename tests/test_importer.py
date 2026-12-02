@@ -8,6 +8,7 @@ import unittest
 import uuid
 from unittest import mock
 
+from madobsidian import importer
 from madobsidian.importer import import_vault
 
 
@@ -59,7 +60,10 @@ class ImporterTests(unittest.TestCase):
             source = Path(directory) / "safe..name.png"
             source.write_bytes(b"archive me")
             vault = Path(directory) / "vault"
-            row, = import_fixture(source, vault)
+            with mock.patch.object(importer, "_sha256", wraps=importer._sha256) as hash_file:
+                row, = import_fixture(source, vault)
+            staged = vault.resolve() / "objects" / (".incomplete-" + row["id"]) / "shared" / source.name
+            hash_file.assert_called_once_with(staged)
             original = vault / row["target"]
             metadata = json.loads((original.parent.parent / "metadata.json").read_bytes())
             self.assertEqual(original.read_bytes(), source.read_bytes())

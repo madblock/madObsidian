@@ -11,6 +11,8 @@ from datetime import datetime
 from unittest import mock
 from pathlib import Path
 
+from PIL import Image
+
 from madobsidian.archive import scan_archive
 from madobsidian.cli import main as cli_main
 from madobsidian import importer
@@ -62,9 +64,12 @@ class VaultImportTests(unittest.TestCase):
         source.write_bytes(b"x" * 256_000)
         note = self.vault / "note.md"
         note.write_text("![[Incoming/video.mp4|clip]]", encoding="utf-8")
-        with mock.patch("madobsidian.importer.generate_preview", return_value=None), mock.patch(
-            "madobsidian.importer.generate_video_preview", return_value=Path("preview.mp4")
-        ):
+
+        def preview(_original, directory, *_args, **_kwargs):
+            directory.mkdir()
+            (directory / "preview.mp4").write_bytes(b"encoded video fixture")
+
+        with mock.patch("madobsidian.importer.generate_video_preview", side_effect=preview):
             result = import_vault(self.vault)[0]
         value = note.read_text(encoding="utf-8")
         self.assertIn(f"objects/{result['id']}/previews/preview.mp4|clip", value)
@@ -387,7 +392,8 @@ class VaultImportTests(unittest.TestCase):
 
     def test_recovery_after_note_edits_before_journal_cleanup_is_idempotent(self):
         source = self.vault / "Incoming" / "after-notes.jpg"
-        source.write_bytes(b"x" * 256_000)
+        Image.new("RGB", (32, 24)).save(source)
+        config = self._sync_config("small_file_threshold_bytes = 1")
         note = self.vault / "note.md"
         note.write_text("![[Incoming/after-notes.jpg]]", encoding="utf-8")
         real_unlink = Path.unlink
@@ -397,10 +403,8 @@ class VaultImportTests(unittest.TestCase):
                 raise OSError("simulated interruption before journal cleanup")
             return real_unlink(path, *args, **kwargs)
 
-        with self._without_previews()[0], self._without_previews()[1], mock.patch.object(
-            Path, "unlink", fail_journal_unlink
-        ):
-            failed = import_vault(self.vault)
+        with mock.patch.object(Path, "unlink", fail_journal_unlink):
+            failed = import_vault(self.vault, config=config)
         self.assertEqual(len(failed.failures), 1)
         first_text = note.read_text(encoding="utf-8")
         self.assertEqual(first_text.count("madobsidian://"), 1)
@@ -453,15 +457,23 @@ class VaultImportTests(unittest.TestCase):
             self.assertEqual(conflict.read_bytes(), original)
             self.assertEqual(json.loads(journal.read_bytes()), data)
 
-    def test_changed_threshold_refuses_unsafe_pending_recovery(self):
-        source = self._leave_pending_import()
-        config_path = self.vault / "alternate.ini"
-        config_path.write_text("[general]\nsmall_file_threshold_bytes = 1\n", encoding="utf-8")
-        config = load_config(config_path)
-        with self.assertRaisesRegex(importer.ImportError, "size threshold"):
-            import_vault(self.vault, config=config)
-        self.assertFalse(source.exists())
-        self.assertEqual(len(list((self.vault / "objects").glob("*/transaction.json"))), 1)
+    def test_published_recovery_uses_existing_preview_after_preference_changes(self):
+        source = self.vault / "Incoming" / "photo.png"
+        Image.new("RGB", (32, 24)).save(source)
+        note = self.vault / "note.md"
+        note.write_text("![[photo.png]]")
+        config = self._sync_config("small_file_threshold_bytes = 1\n[images]\nquality = 40\n"
+                                   "[watermark]\nenabled = false\n[videos]\nvideo_crf = 30\npreset = fast")
+        with mock.patch.object(importer, "_atomic_text", side_effect=OSError("interrupted")):
+            failed = import_vault(self.vault, config=config)
+        self.assertTrue(failed.failures[0]["serious"])
+        preview, = self.vault.glob("objects/*/previews/preview.webp")
+        before = (preview.read_bytes(), preview.stat().st_mtime_ns)
+        with mock.patch.object(importer, "_sha256", side_effect=AssertionError("unexpected hash")):
+            import_vault(self.vault)
+        self.assertIn(preview.relative_to(self.vault).as_posix(), note.read_text())
+        self.assertEqual((preview.read_bytes(), preview.stat().st_mtime_ns), before)
+        self.assertFalse(list(self.vault.rglob("transaction.json")))
 
     def test_changed_incoming_directory_refuses_unsafe_pending_recovery(self):
         source = self._leave_pending_import()
@@ -516,7 +528,9 @@ class VaultImportTests(unittest.TestCase):
         (self.vault / "fresh.md").write_text("![[Incoming/fresh.jpg]]", encoding="utf-8")
 
         before = {p.relative_to(self.vault).as_posix(): p.read_bytes() for p in self.vault.rglob("*") if p.is_file()}
-        rows = import_vault(self.vault, dry_run=True)
+        with mock.patch.object(importer, "_sha256") as hash_file:
+            rows = import_vault(self.vault, dry_run=True)
+        hash_file.assert_not_called()
         after = {p.relative_to(self.vault).as_posix(): p.read_bytes() for p in self.vault.rglob("*") if p.is_file()}
         self.assertEqual(before, after)
         self.assertEqual(len(rows), 1)
@@ -566,53 +580,6 @@ class VaultImportTests(unittest.TestCase):
         self.assertIn(f"objects/{result['id']}/shared/clip.jpg", content)
         self.assertIn("[[Incoming/clip.jpg]]", content)
         self.assertFalse(source.exists())
-
-    def test_post_move_hash_mismatch_preserves_original_in_staging(self):
-        source = self.vault / "Incoming" / "mismatch.jpg"
-        source.write_bytes(b"preserve after mismatch")
-        (self.vault / "note.md").write_text("![[Incoming/mismatch.jpg]]", encoding="utf-8")
-        real_hash = importer._sha256
-
-        def mismatch_staged(path):
-            if path.name == source.name and any(part.startswith(".incomplete-") for part in path.parts):
-                return "0" * 64
-            return real_hash(path)
-
-        with self._without_previews()[0], self._without_previews()[1], mock.patch(
-            "madobsidian.importer._sha256", side_effect=mismatch_staged
-        ):
-            failed = import_vault(self.vault)
-        self.assertEqual(len(failed.failures), 1)
-        self.assertTrue(failed.failures[0]["serious"])
-        self.assertFalse(source.exists())
-        staged = list((self.vault / "objects").glob(".incomplete-*/shared/mismatch.jpg"))
-        self.assertEqual(len(staged), 1)
-        self.assertEqual(staged[0].read_bytes(), b"preserve after mismatch")
-
-    def test_interruption_immediately_after_move_is_recoverable_and_repeatable(self):
-        source = self.vault / "Incoming" / "immediate.jpg"
-        source.write_bytes(b"moved before verification")
-        (self.vault / "note.md").write_text("![[Incoming/immediate.jpg]]", encoding="utf-8")
-        real_hash = importer._sha256
-
-        def interrupt_hash(path):
-            if path.name == source.name and any(part.startswith(".incomplete-") for part in path.parts):
-                raise OSError("simulated interruption immediately after rename")
-            return real_hash(path)
-
-        with self._without_previews()[0], self._without_previews()[1], mock.patch(
-            "madobsidian.importer._sha256", side_effect=interrupt_hash
-        ):
-            failed = import_vault(self.vault)
-        self.assertEqual(len(failed.failures), 1)
-        self.assertTrue(failed.failures[0]["serious"])
-        self.assertFalse(source.exists())
-        recovered, _ = importer.recover_transactions(self.vault)
-        self.assertEqual(len(recovered), 1)
-        self.assertEqual(source.read_bytes(), b"moved before verification")
-        repeated, _ = importer.recover_transactions(self.vault)
-        self.assertEqual(repeated, [])
-        self.assertFalse(list((self.vault / "objects").glob(".incomplete-*")))
 
     def test_exception_after_move_preserves_stage_when_expected_target_disappears(self):
         source = self.vault / "Incoming" / "displaced.jpg"
@@ -708,187 +675,90 @@ class VaultImportTests(unittest.TestCase):
         self.assertIn("original rename failure", failed.failures[0]["reason"])
         self.assertEqual(source.read_bytes(), b"keep me")
 
-    def test_recovery_after_verified_move_before_preview_processing(self):
-        source = self.vault / "Incoming" / "verified-move.jpg"
-        source.write_bytes(b"verified then interrupted")
-        (self.vault / "note.md").write_text("![[Incoming/verified-move.jpg]]", encoding="utf-8")
-        real_write_journal = importer._write_journal
+    def test_missing_and_malformed_journals_preserve_unique_payload(self):
+        stage = self.vault / "objects" / ".incomplete-00000000-0000-4000-8000-000000000001"
+        (stage / "shared").mkdir(parents=True)
+        payload = stage / "shared" / "lost.jpg"
+        payload.write_bytes(b"only copy")
+        journal = stage / "transaction.json"
+        for contents in (None, b"{", b"{}"):
+            with self.subTest(contents=contents):
+                if contents is not None:
+                    journal.write_bytes(contents)
+                with self.assertRaisesRegex(importer.RecoveryError, stage.name):
+                    import_vault(self.vault)
+                self.assertEqual(payload.read_bytes(), b"only copy")
+                if contents is not None:
+                    self.assertEqual(journal.read_bytes(), contents)
+                self.assertFalse((self.vault / "madobsidian_exclusions.json").exists())
 
-        def interrupt_after_move(path, data):
-            if data.get("phase") == "moved":
-                raise OSError("simulated interruption after verified move")
-            return real_write_journal(path, data)
+    def test_malformed_stage_stops_recovery_in_either_directory_order(self):
+        identifiers = ["00000000-0000-4000-8000-000000000001", "ffffffff-ffff-4fff-8fff-ffffffffffff"]
+        for valid, invalid in (identifiers, identifiers[::-1]):
+            with self.subTest(valid=valid):
+                vault = self.vault / valid
+                source = vault / "Incoming" / "photo.jpg"
+                source.parent.mkdir(parents=True)
+                source.write_bytes(b"recover me")
+                (vault / "note.md").write_text("[[photo.jpg]]")
+                with mock.patch.object(importer.uuid, "uuid4", return_value=valid), \
+                        mock.patch.object(importer, "_sha256", side_effect=KeyboardInterrupt), \
+                        self.assertRaises(KeyboardInterrupt):
+                    import_vault(vault)
+                bad = vault / "objects" / (".incomplete-" + invalid)
+                bad.mkdir()
+                journal = bad / "transaction.json"
+                journal.write_bytes(b"{}")
+                with self.assertRaisesRegex(importer.RecoveryError, bad.name):
+                    importer.recover_transactions(vault)
+                self.assertEqual(journal.read_bytes(), b"{}")
+                staged = vault / "objects" / (".incomplete-" + valid) / "shared" / source.name
+                copies = [path for path in (source, staged) if path.exists()]
+                self.assertEqual([path.read_bytes() for path in copies], [b"recover me"])
+                journal.unlink()
+                importer.recover_transactions(vault)
+                self.assertEqual(source.read_bytes(), b"recover me")
+                self.assertFalse(list((vault / "objects").iterdir()))
 
-        with self._without_previews()[0], self._without_previews()[1], mock.patch(
-            "madobsidian.importer._write_journal", side_effect=interrupt_after_move
-        ):
-            failed = import_vault(self.vault)
-        self.assertEqual(len(failed.failures), 1)
-        self.assertFalse(failed.failures[0]["serious"])
-        self.assertTrue(source.exists())
-        self.assertFalse(list((self.vault / "objects").glob(".incomplete-*")))
-        recovered, _ = importer.recover_transactions(self.vault)
-        self.assertEqual(recovered, [])
-        self.assertEqual(source.read_bytes(), b"verified then interrupted")
-        repeated, _ = importer.recover_transactions(self.vault)
-        self.assertEqual(repeated, [])
-
-    def test_abandoned_staging_is_removed_only_with_verified_source(self):
-        source = self.vault / "Incoming" / "staged.jpg"
-        source.write_bytes(b"verified")
-        (self.vault / "note.md").write_text("![[Incoming/staged.jpg]]", encoding="utf-8")
-        staging = self.vault / "objects" / ".incomplete-crash"
-        (staging / "shared").mkdir(parents=True)
-        (staging / "shared" / source.name).write_bytes(source.read_bytes())
-        with self._without_previews()[0], self._without_previews()[1]:
-            result = import_vault(self.vault)[0]
-        self.assertFalse(staging.exists())
-        self.assertFalse(source.exists())
-        self.assertTrue((self.vault / result["target"]).is_file())
-
-    def test_legacy_incomplete_root_copy_requires_matching_source(self):
-        source = self.vault / "Incoming" / "old-layout.jpg"
-        source.write_bytes(b"old bytes")
-        (self.vault / "note.md").write_text("![[Incoming/old-layout.jpg]]", encoding="utf-8")
-        staging = self.vault / "objects" / ".incomplete-legacy"
-        staging.mkdir(parents=True)
-        (staging / source.name).write_bytes(b"old bytes")
-        with self._without_previews()[0], self._without_previews()[1]:
+    def test_occupied_restore_path_preserves_both_files_and_journal(self):
+        source = self.vault / "Incoming" / "occupied.jpg"
+        source.write_bytes(b"first")
+        (self.vault / "note.md").write_text("[[occupied.jpg]]")
+        with mock.patch.object(importer, "_sha256", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
             import_vault(self.vault)
-        self.assertFalse(staging.exists())
-        self.assertFalse(source.exists())
-
-    def test_unverified_staging_is_preserved_when_source_changed(self):
-        source = self.vault / "Incoming" / "stale.jpg"
-        source.write_bytes(b"new source")
-        staging = self.vault / "objects" / ".incomplete-unverified"
-        (staging / "shared").mkdir(parents=True)
-        (staging / "shared" / source.name).write_bytes(b"old archived source")
-        old = b"old archived source"
-        journal = {"id": "00000000-0000-4000-8000-000000000001", "source": "Incoming/stale.jpg",
-                   "original_path": "shared/stale.jpg", "sha256": hashlib.sha256(old).hexdigest(),
-                   "size_bytes": len(old), "markdown": {}, "phase": "moving", "source_mode": "move"}
-        (staging / "transaction.json").write_text(json.dumps(journal), encoding="utf-8")
-        with self.assertRaises(importer.ImportError):
+        source.write_bytes(b"other")
+        journal, = self.vault.rglob("transaction.json")
+        before = journal.read_bytes()
+        with self.assertRaisesRegex(importer.RecoveryError, "Different originals"):
             import_vault(self.vault)
-        self.assertEqual(source.read_bytes(), b"new source")
-        self.assertEqual((staging / "shared" / source.name).read_bytes(), old)
+        self.assertEqual(source.read_bytes(), b"other")
+        self.assertEqual((journal.parent / "shared" / source.name).read_bytes(), b"first")
+        self.assertEqual(journal.read_bytes(), before)
+        self.assertFalse((self.vault / "madobsidian_exclusions.json").exists())
 
-    def _leave_immediate_move_pending(self, filename="target.jpg"):
-        source = self.vault / "Incoming" / filename
-        original = b"pending bytes"
-        source.write_bytes(original)
-        (self.vault / "note.md").write_text(
-            f"![[Incoming/{filename}]]", encoding="utf-8"
-        )
-        real_hash = importer._sha256
-
-        def interrupt_hash(path):
-            if path.name == source.name and any(
-                part.startswith(".incomplete-") for part in path.parts
-            ):
-                raise OSError("simulated interruption immediately after rename")
-            return real_hash(path)
-
-        with self._without_previews()[0], self._without_previews()[1], mock.patch(
-            "madobsidian.importer._sha256", side_effect=interrupt_hash
-        ):
-            failed = import_vault(self.vault)
-
-        self.assertEqual(len(failed.failures), 1)
-        self.assertFalse(source.exists())
-        self.assertEqual(
-            len(list((self.vault / "objects").glob(".incomplete-*/transaction.json"))),
-            1,
-        )
-        return source, original
-
-    def test_targeted_recovery_skips_unrelated_malformed_journal(self):
-        source, original = self._leave_immediate_move_pending("target.jpg")
-
-        unrelated = self.vault / "objects" / ".incomplete-unrelated"
-        unrelated.mkdir()
-        (unrelated / "transaction.json").write_text(
-            json.dumps({
-                "id": "not-a-uuid",
-                "source": "Incoming/unrelated.jpg",
-            }),
-            encoding="utf-8",
-        )
-
-        recovered, _ = importer.recover_transactions(
-            self.vault, only_source="Incoming/target.jpg"
-        )
-
-        self.assertEqual(len(recovered), 1)
-        self.assertEqual(source.read_bytes(), original)
-        self.assertTrue((unrelated / "transaction.json").exists())
-
-    def test_targeted_recovery_rejects_malformed_matching_journal(self):
-        source, _ = self._leave_immediate_move_pending("target.jpg")
-
-        journals = list(
-            (self.vault / "objects").glob(".incomplete-*/transaction.json")
-        )
-        self.assertEqual(len(journals), 1)
-
-        journal_path = journals[0]
-        journal = json.loads(journal_path.read_text(encoding="utf-8"))
-        journal["id"] = "not-a-uuid"
-        journal_path.write_text(json.dumps(journal), encoding="utf-8")
-
-        with self.assertRaisesRegex(importer.ImportError, "invalid UUID"):
-            importer.recover_transactions(
-                self.vault, only_source="Incoming/target.jpg"
-            )
-
-        self.assertFalse(source.exists())
-        self.assertTrue(journal_path.exists())
-
-    def test_unfiltered_recovery_still_rejects_unrelated_malformed_journal(self):
-        source, original = self._leave_immediate_move_pending("target.jpg")
-
-        unrelated = self.vault / "objects" / ".incomplete-unrelated"
-        unrelated.mkdir()
-        (unrelated / "transaction.json").write_text(
-            json.dumps({
-                "id": "not-a-uuid",
-                "source": "Incoming/unrelated.jpg",
-            }),
-            encoding="utf-8",
-        )
-
-        with self.assertRaisesRegex(
-            importer.ImportError, "Malformed transaction journal"
-        ):
-            importer.recover_transactions(self.vault)
-
-        self.assertTrue(source.exists())
-        self.assertEqual(source.read_bytes(), original)
-        self.assertTrue((unrelated / "transaction.json").exists())
-
-    def test_legacy_copy_mode_journal_is_rejected_without_recovery_actions(self):
-        source = self.vault / "Incoming" / "old-journal.jpg"
-        source.write_bytes(b"incoming original")
-        staging = self.vault / "objects" / ".incomplete-old-journal"
-        (staging / "shared").mkdir(parents=True)
-        (staging / "shared" / source.name).write_bytes(b"staged copy")
-        journal = {
-            "id": "00000000-0000-4000-8000-000000000001",
-            "source": "Incoming/old-journal.jpg",
-            "original_path": "shared/old-journal.jpg",
-            "sha256": hashlib.sha256(b"staged copy").hexdigest(),
-            "size_bytes": len(b"staged copy"),
-            "markdown": {},
-            "phase": "staging",
-        }
-        (staging / "transaction.json").write_text(json.dumps(journal), encoding="utf-8")
-
-        with self.assertRaisesRegex(importer.ImportError, "Malformed transaction journal"):
-            importer.recover_transactions(self.vault)
-
-        self.assertEqual(source.read_bytes(), b"incoming original")
-        self.assertEqual((staging / "shared" / source.name).read_bytes(), b"staged copy")
+    def test_published_recovery_requires_metadata_original_and_preview(self):
+        source = self.vault / "Incoming" / "pending.png"
+        Image.new("RGB", (8, 8)).save(source)
+        note = self.vault / "note.md"
+        note.write_text("[[pending.png]]")
+        with mock.patch.object(importer, "_atomic_text", side_effect=OSError("interrupted")):
+            import_vault(self.vault, config=self._sync_config("small_file_threshold_bytes = 1"))
+        journal, = self.vault.rglob("transaction.json")
+        before = journal.read_bytes()
+        for relative, damaged in (("metadata.json", b"{}"), ("originals/pending.png", None),
+                                  ("previews/preview.webp", b""), ("previews/preview.webp", b"corrupt")):
+            with self.subTest(relative=relative):
+                path = journal.parent / relative
+                contents = path.read_bytes()
+                if damaged is None:
+                    path.unlink()
+                else:
+                    path.write_bytes(damaged)
+                with self.assertRaisesRegex(importer.RecoveryError, path.name):
+                    import_vault(self.vault)
+                self.assertEqual(journal.read_bytes(), before)
+                self.assertEqual(note.read_text(), "[[pending.png]]")
+                path.write_bytes(contents)
 
     def test_malformed_journal_paths_cannot_touch_external_files(self):
         source = self.vault / "Incoming" / "safe.jpg"
@@ -900,8 +770,7 @@ class VaultImportTests(unittest.TestCase):
         original = obj / "shared" / "safe.jpg"
         original.write_bytes(b"safe")
         record = {"id": obj.name, "source": "../outside.jpg", "original_path": "shared/safe.jpg",
-                  "sha256": hashlib.sha256(b"safe").hexdigest(), "size_bytes": 4,
-                  "markdown": {}, "phase": "published"}
+                  "size_bytes": 4, "markdown": {"note.md": []}}
         (obj / "transaction.json").write_text(json.dumps(record), encoding="utf-8")
         with self.assertRaises(importer.ImportError):
             import_vault(self.vault)

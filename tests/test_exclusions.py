@@ -33,7 +33,7 @@ class ExclusionsTests(unittest.TestCase):
         (self.vault / "note.md").write_text(f"![[Incoming/{filename}]]", encoding="utf-8")
         return source
 
-    def test_pre_hashing_failure_preserves_source_adds_exclusion_and_ignores_rerun(self) -> None:
+    def test_staged_hash_failure_preserves_source_adds_exclusion_and_ignores_rerun(self) -> None:
         filename = "unreadable-before-hash.jpg"
         original_bytes = b"intact pre-hash bytes"
         source = self.add_referenced_file(filename, original_bytes)
