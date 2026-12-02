@@ -4,7 +4,7 @@ madObsidian imports images and videos referenced by Obsidian notes from the vaul
 
 ## Installation
 
-The current CLI is version `0.3.0`. From the checkout, create a Python 3.11+ virtual environment and install the package. Installation brings in Pillow (10.0 or newer). Video previews and verification of video previews also need FFmpeg with libx264 and AAC support, and FFprobe.
+The current CLI is version `0.3.0`. From the checkout, create a Python 3.11+ virtual environment and install the package. Installation brings in Pillow (10.0 or newer). Generating video previews requires FFmpeg with libx264 and AAC support plus FFprobe. Video preview inspection in `verify` requires FFprobe.
 
 **Windows PowerShell**
 
@@ -35,7 +35,7 @@ madObsidian verify <vault-or-archive-root> [--config <ini>]
 1. Use `status` to check the resolved attachment folder, archive directory, media tools, pending recovery count and exclusions.
 2. Use `import <vault> --dry-run` to see candidates, proposed note diffs and pending recoveries. The real import moves originals, generates required previews and updates matching links. Keep Incoming and the object directory on the same filesystem.
 3. Check the summary and the local `import.log` beside the vault for failures. The vault-root `madobsidian_exclusions.json` maps Incoming-relative paths to reasons, for example `{"photos/broken.jpg": "Unable to decode image"}`. Between runs, fix the cause and remove that entry to allow a retry. For an ambiguous basename, qualify the note link first. If recovery reports inconsistent files, retain the original and journal for inspection.
-4. Run `verify` on Windows or the Pi, where permanent originals are present. Pass the vault or archive root and use `--config` if the objects directory or media tools are customized. Verification reads each UUID's `metadata.json`, follows `original_path`, and checks the original's size, SHA-256 and required preview. The threshold, preview dimensions, quality, encoding and watermark settings apply to future imports only. Existing previews keep their bytes and remain verifiable.
+4. Run `verify` on Windows or the Pi, where permanent originals are present. Pass the vault or archive root and use `--config` if the objects directory or media tools are customized. Verification reads each UUID's `metadata.json`, follows `original_path`, and checks the original's size, SHA-256 and required preview. It reads stored WebP images with Pillow and inspects MP4 streams with FFprobe. A successful check does not guarantee every video frame plays correctly. The threshold, preview dimensions, quality, encoding and watermark settings apply to future imports only. Existing previews keep their bytes and remain verifiable.
 
 Import and recovery share one local OS lock with verification. A busy import prints `Import skipped` and exits successfully. A busy `verify` reports that it skipped verification and exits with status 1. Both return immediately. `status` remains available while the lock is held.
 

@@ -8,7 +8,6 @@ import io
 import json
 import os
 import stat
-import subprocess
 import tempfile
 import unittest
 import uuid
@@ -370,7 +369,6 @@ class ConfigTests(unittest.TestCase):
             (obj_dir / "metadata.json").write_text(json.dumps(metadata), encoding="utf-8")
 
             fake_info = VideoInfo(
-                streams=({"codec_type": "video", "codec_name": "h264"},),
                 video={"codec_type": "video", "codec_name": "h264"},
                 audio=None,
                 video_time_base=Fraction(1, 30),
@@ -381,7 +379,6 @@ class ConfigTests(unittest.TestCase):
 
             seen_import_ffprobe: list[str] = []
             seen_verify_ffprobe: list[str] = []
-            seen_verify_ffmpeg: list[str] = []
 
             with mock.patch.dict(os.environ, {}, clear=False):
                 os.environ.pop("MADOBSIDIAN_FFMPEG", None)
@@ -402,18 +399,11 @@ class ConfigTests(unittest.TestCase):
                     seen_verify_ffprobe.append(ffprobe_bin)
                     return fake_info
 
-                def capture_archive_decode(command, *args, **kwargs):
-                    seen_verify_ffmpeg.append(command[0])
-                    return subprocess.CompletedProcess(command, 0, "", "")
-
-                with mock.patch("madobsidian.archive._inspect_video", side_effect=capture_archive_probe), mock.patch(
-                    "madobsidian.archive.subprocess.run", side_effect=capture_archive_decode
-                ):
+                with mock.patch("madobsidian.video_previews._inspect_video", side_effect=capture_archive_probe):
                     with contextlib.redirect_stdout(io.StringIO()):
                         verify_rc = main(["verify", str(archive), "--config", str(config_path)])
                 self.assertEqual(verify_rc, 0)
                 self.assertEqual(seen_verify_ffprobe, [str(custom_ffprobe.resolve())])
-                self.assertEqual(seen_verify_ffmpeg, [str(custom_ffmpeg.resolve())])
 
 
 if __name__ == "__main__":

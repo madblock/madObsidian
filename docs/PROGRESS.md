@@ -1,6 +1,6 @@
 # Project progress
 
-Task 005 is complete on `develop`. The CLI version is `0.3.0`. The integrated `master` baseline is `f82e2cb`. The first production-vault import and real four-device synchronization check are pending.
+Task 006 is complete on `develop`. The CLI version is `0.3.0`. The integrated `master` baseline is `f82e2cb`. The first production-vault import and real four-device synchronization check are pending.
 
 ## Current implementation
 
@@ -10,10 +10,13 @@ Task 005 is complete on `develop`. The CLI version is `0.3.0`. The integrated `m
 | Exclusions and coordination | Shared `madobsidian_exclusions.json` maps exact Incoming-relative paths to failure reasons. Import, recovery and verify use one non-blocking local OS lock. Busy imports report a successful skip. | Raspberry Pi lock verification at Task 7. |
 | Import and recovery | Staged originals are hashed once. The journal travels with the object through publication. Recovery restores unpublished originals or finishes pending note edits using the recorded layout. | Real-device recovery after synchronization at Task 8. |
 | Markdown and sync | Active references are indexed once during discovery. Conflict notes participate. Incoming artifacts defer affected media without permanent exclusions. Recovery checks the transaction inputs. | Four-device synchronization qualification at Task 8. |
-| Media | Oriented WebP images and full-length H.264/AAC MP4 previews with configurable watermarks. Video generation scans source and output timelines. The VFR watermark also uses source frame count and timing. | Keep encoder and watermark behavior while reducing normal runtime checks. Preserve timeline comparisons in meaningful tests. |
+| Media | Oriented WebP and full-length H.264/AAC previews. Video imports use lightweight output stream inspection and one source timestamp scan when watermarking is enabled. Explicit verification hashes permanent originals and checks stored preview readability. | Debian 12 and FFmpeg 5.1.9 qualification at Task 7. |
 | Deployment and retrieval | The CLI produces stable original links. A previous test used isolated Syncthing peers on loopback. | Verify real ignore rules and the Windows–Pi archive path. Pi scheduling and backup setup, Android prototype, plugin, retrieval services and device-local caches are pending. |
 
 ## Verification and open issues
+
+- **Task 006 verification on Windows.** Python 3.11.6 with FFmpeg/FFprobe build N-128915-g3d16b774d7 ran 158 focused tests. 157 passed and the POSIX-only filename case was skipped. Real clips exercised rotation, CFR, VFR average-FPS text and frame intervals, silence, duration and delayed audio. A successful encode missing expected audio rolled back. Archive inspection passed without FFmpeg and detected an invalid stored MP4.
+- **Task 006 timing on Windows.** Importing one disposable five-second, 480×270, 25 FPS clip with audio and watermark took 25.0 seconds before simplification and 14.4 seconds afterward. Each run timed import only. This single comparison uses the local FFmpeg build and does not measure Pi throughput.
 
 - **Task 005 on Windows.** The focused suite ran 130 tests with 128 passes, one POSIX-only skip and one Syncthing loopback skip. Disposable vault tests cover conflict-only references, excluded directories, temporary skips, recovery with a conflicting metadata file, and dry-run parity. Real-device topology remains unverified.
 

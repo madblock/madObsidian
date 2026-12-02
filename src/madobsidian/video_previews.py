@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import math
 import mimetypes
 import os
 import re
@@ -13,6 +12,7 @@ import subprocess
 import tempfile
 from dataclasses import dataclass
 from fractions import Fraction
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +21,6 @@ from PIL import Image, ImageDraw, ImageFont
 from madobsidian.config import (
     AppConfig,
     DEFAULT_CONFIG,
-    VideoConfig,
     WatermarkConfig,
     resolve_explicit_executable,
 )
@@ -43,21 +42,12 @@ class VideoPreviewError(OSError):
 
 @dataclass(frozen=True)
 class VideoInfo:
-    streams: tuple[dict[str, Any], ...]
     video: dict[str, Any]
     audio: dict[str, Any] | None
     video_time_base: Fraction
-    presentation_duration: Fraction
+    presentation_duration: Fraction | None
     display_width: int
     display_height: int
-
-
-@dataclass(frozen=True)
-class FrameTimeline:
-    timestamps: tuple[Fraction, ...]
-    intervals: tuple[Fraction, ...]
-    frame_count: int
-    variable_frame_rate: bool
 
 
 def is_video_candidate(filename: str, size_bytes: int, threshold_bytes: int = DEFAULT_CONFIG.general.small_file_threshold_bytes) -> bool:
@@ -93,8 +83,8 @@ def _executable(env_name: str, default_name: str, configured: str = "auto") -> s
     return located
 
 
-def _run_json_probe(ffprobe: str, arguments: list[str], path: Path) -> dict[str, Any]:
-    command = [ffprobe, "-v", "error", *arguments, "-of", "json", str(path)]
+def _probe_streams(ffprobe: str, path: Path) -> dict[str, Any]:
+    command = [ffprobe, "-v", "error", "-show_streams", "-of", "json", str(path)]
     try:
         with tempfile.TemporaryFile() as output:
             completed = subprocess.run(command, stdout=output, stderr=subprocess.DEVNULL, check=False, timeout=120)
@@ -149,14 +139,12 @@ def _rotation_degrees(video: dict[str, Any]) -> int:
 
 
 def _inspect_video(ffprobe: str, path: Path) -> VideoInfo | None:
-    report = _run_json_probe(ffprobe, ["-show_streams", "-show_format"], path)
-    streams = tuple(report.get("streams", ()))
-    videos = [stream for stream in streams if stream.get("codec_type") == "video"]
-    if not videos:
+    report = _probe_streams(ffprobe, path)
+    streams = report.get("streams", ())
+    video = next((stream for stream in streams if stream.get("codec_type") == "video"), None)
+    if video is None:
         return None
-    video = videos[0]
-    audio_streams = [stream for stream in streams if stream.get("codec_type") == "audio"]
-    audio = audio_streams[0] if audio_streams else None
+    audio = next((stream for stream in streams if stream.get("codec_type") == "audio"), None)
     time_base = _as_fraction(video.get("time_base"))
     if time_base is None or time_base <= 0:
         raise VideoPreviewError(f"Video stream in {path.name} has no valid time base")
@@ -170,21 +158,12 @@ def _inspect_video(ffprobe: str, path: Path) -> VideoInfo | None:
     if rotation % 180:
         width, height = height, width
     duration = _stream_duration(video, time_base)
-    if duration is None:
-        timeline = _probe_timeline(ffprobe, path, "v:0", time_base)
-        if not timeline.timestamps:
-            raise VideoPreviewError(f"Video stream in {path.name} has no valid presentation timestamps")
-        if not timeline.intervals:
-            raise VideoPreviewError(
-                f"Cannot determine presentation duration for {path.name}"
-            )
-        duration = timeline.timestamps[-1] - timeline.timestamps[0] + timeline.intervals[-1]
-    return VideoInfo(streams, video, audio, time_base, duration, width, height)
+    return VideoInfo(video, audio, time_base, duration, width, height)
 
 
-def _probe_timeline(ffprobe: str, path: Path, selector: str, time_base: Fraction) -> FrameTimeline:
+def _probe_video_ticks(ffprobe: str, path: Path) -> list[int]:
     command = [
-        ffprobe, "-v", "error", "-select_streams", selector, "-show_frames",
+        ffprobe, "-v", "error", "-select_streams", "v:0", "-show_frames",
         "-show_entries", "frame=best_effort_timestamp", "-of", "compact=p=1:nk=0", str(path),
     ]
     ticks: list[int] = []
@@ -218,29 +197,34 @@ def _probe_timeline(ffprobe: str, path: Path, selector: str, time_base: Fraction
         raise VideoPreviewError(f"ffprobe frame scan failed for {path.name}: {error_text or return_code}")
     if invalid:
         raise VideoPreviewError(
-            f"ffprobe reported {invalid} frame(s) without valid presentation timestamps in {path.name} ({selector})"
+            f"ffprobe reported {invalid} frame(s) without valid presentation timestamps in {path.name}"
         )
     if not ticks:
         raise VideoPreviewError(f"ffprobe found no decoded frames in {path.name}")
 
-    if any(right <= left for left, right in zip(ticks, ticks[1:])):
+    if any(right <= left for left, right in pairwise(ticks)):
         raise VideoPreviewError(
             f"Video stream in {path.name} has non-increasing presentation timestamps"
         )
-    timestamps = tuple(Fraction(tick) * time_base for tick in ticks)
-    intervals = tuple(right - left for left, right in zip(timestamps, timestamps[1:]))
-    median = statistics.median(intervals) if intervals else None
-    variable = False
-    if median is not None and median > 0:
-        tolerance = max(Fraction(1, 1000), median / 100)
-        variable = any(abs(interval - median) > tolerance for interval in intervals)
-    return FrameTimeline(timestamps, intervals, len(ticks), variable)
+    return ticks
 
 
-def _video_duration(info: VideoInfo) -> Fraction:
-    if info.presentation_duration <= 0:
-        raise VideoPreviewError("Video presentation duration is not positive")
-    return info.presentation_duration
+def _watermark_timing(ffprobe: str, source: Path, info: VideoInfo) -> tuple[Fraction, Fraction | None]:
+    ticks = _probe_video_ticks(ffprobe, source)
+    intervals = [right - left for left, right in pairwise(ticks)]
+    duration = info.presentation_duration
+    if duration is None:
+        if not intervals:
+            raise VideoPreviewError(f"Cannot determine presentation duration for {source.name}")
+        duration = (ticks[-1] - ticks[0] + intervals[-1]) * info.video_time_base
+
+    if intervals:
+        median = Fraction(statistics.median(intervals))
+        # Same watermark threshold in source ticks: one millisecond or 1% of the median.
+        tolerance = max(Fraction(1, 1000) / info.video_time_base, median / 100)
+        if max(median - min(intervals), max(intervals) - median) > tolerance:
+            return duration, len(ticks) / duration
+    return duration, None
 
 
 def _format_duration(seconds: Fraction) -> str:
@@ -297,18 +281,17 @@ def _write_watermark(
     size_bytes: int,
     resolution: tuple[int, int],
     duration: Fraction,
-    timeline: FrameTimeline,
+    average_fps: Fraction | None,
     settings: WatermarkConfig | None = None,
 ) -> str:
     settings = settings or DEFAULT_CONFIG.watermark
     width, height = canvas_size
-    fps = Fraction(timeline.frame_count, 1) / duration
     detail = (
         f"{size_bytes / 1_000_000:.1f} MB | {resolution[0]}×{resolution[1]} | "
         f"{_format_duration(duration)}"
     )
-    if timeline.variable_frame_rate:
-        detail += f" | {float(fps):.2f} FPS avg"
+    if average_fps is not None:
+        detail += f" | {float(average_fps):.2f} FPS avg"
     text = f"{filename}\n{detail}"
     font_size = settings.font_size if settings.font_size is not None else max(9, min(14, width // 32))
     font = ImageFont.truetype(str(settings.font_path), font_size)
@@ -331,109 +314,18 @@ def _write_watermark(
     return text
 
 
-def _interval_tolerance(source_tb: Fraction, output_tb: Fraction) -> Fraction:
-    return max(Fraction(1, 1000), source_tb + output_tb)
-
-
-def _stream_start(timeline: FrameTimeline) -> Fraction:
-    return timeline.timestamps[0]
-
-
-def _check_output(
-    ffprobe: str,
-    output: Path,
-    source_info: VideoInfo,
-    source_video_timeline: FrameTimeline,
-    source_audio_timeline: FrameTimeline | None,
-    dimensions: tuple[int, int],
-    video_config: VideoConfig | None = None,
-) -> None:
-    video_config = video_config or DEFAULT_CONFIG.videos
-    result = _run_json_probe(ffprobe, ["-show_streams", "-show_format"], output)
-    streams = tuple(result.get("streams", ()))
-    videos = [stream for stream in streams if stream.get("codec_type") == "video"]
-    audios = [stream for stream in streams if stream.get("codec_type") == "audio"]
-    if not videos or videos[0].get("codec_name") != "h264":
-        raise VideoPreviewError("Generated preview does not contain H.264 video")
-    output_video = videos[0]
-    if (int(output_video.get("width", 0)), int(output_video.get("height", 0))) != dimensions:
-        raise VideoPreviewError("Generated preview dimensions do not match the requested scale")
-    if max(dimensions) > video_config.max_dimension:
-        raise VideoPreviewError("Generated preview exceeds the maximum dimension")
-    if source_info.audio is None:
-        if audios:
-            raise VideoPreviewError("Generated silent-video preview unexpectedly contains audio")
-    elif not audios or audios[0].get("codec_name") != "aac":
-        raise VideoPreviewError("Generated preview is missing the first AAC audio stream")
-
-    output_tb = _as_fraction(output_video.get("time_base"))
-    if output_tb is None:
-        raise VideoPreviewError("Generated preview has no valid video time base")
-    output_video_timeline = _probe_timeline(ffprobe, output, "v:0", output_tb)
-    if output_video_timeline.frame_count != source_video_timeline.frame_count:
-        raise VideoPreviewError(
-            "Generated preview frame count changed "
-            f"({source_video_timeline.frame_count} source, {output_video_timeline.frame_count} output)"
-        )
-    if len(output_video_timeline.intervals) != len(source_video_timeline.intervals):
-        raise VideoPreviewError("Generated preview frame interval count changed")
-    tolerance = _interval_tolerance(source_info.video_time_base, output_tb)
-    for index, (source_interval, output_interval) in enumerate(
-        zip(source_video_timeline.intervals, output_video_timeline.intervals)
-    ):
-        if abs(source_interval - output_interval) > tolerance:
-            raise VideoPreviewError(f"Generated preview changed frame interval {index}")
-
-    output_duration = _stream_duration(output_video, output_tb)
-    if output_duration is None:
-        if not output_video_timeline.intervals:
-            raise VideoPreviewError(
-                "Cannot determine generated preview duration"
-            )
-        output_duration = (
-            output_video_timeline.timestamps[-1]
-            - output_video_timeline.timestamps[0]
-            + output_video_timeline.intervals[-1]
-        )
-    duration_tolerance = max(Fraction(1, 20), source_info.video_time_base + output_tb)
-    if abs(source_info.presentation_duration - output_duration) > duration_tolerance:
-        raise VideoPreviewError(
-            "Generated preview video duration differs from the source "
-            f"({float(source_info.presentation_duration):.6f}s source, "
-            f"{float(output_duration):.6f}s output, "
-            f"time bases {source_info.video_time_base}/{output_tb})"
-        )
-
-    if source_info.audio is not None and source_audio_timeline is not None:
-        output_audio_tb = _as_fraction(audios[0].get("time_base"))
-        if output_audio_tb is None:
-            raise VideoPreviewError("Generated AAC stream has no valid time base")
-        output_audio_timeline = _probe_timeline(ffprobe, output, "a:0", output_audio_tb)
-        source_offset = _stream_start(source_audio_timeline) - _stream_start(source_video_timeline)
-        output_offset = _stream_start(output_audio_timeline) - _stream_start(output_video_timeline)
-        sample_rate = int(audios[0].get("sample_rate", 48000))
-        aac_frame_duration = Fraction(1024, max(sample_rate, 1))
-        av_tolerance = max(
-            aac_frame_duration,
-            source_info.video_time_base
-            + (_as_fraction(source_info.audio.get("time_base")) or Fraction(0))
-            + output_tb
-            + output_audio_tb,
-        )
-        if abs(source_offset - output_offset) > av_tolerance:
-            raise VideoPreviewError("Generated preview changed the relative audio/video start offset")
-
-        source_audio_duration = _stream_duration(
-            source_info.audio,
-            _as_fraction(source_info.audio.get("time_base")) or Fraction(1, sample_rate),
-        )
-        output_audio_duration = _stream_duration(audios[0], output_audio_tb)
-        if source_audio_duration is not None and output_audio_duration is not None:
-            if abs(source_audio_duration - output_audio_duration) > max(duration_tolerance, aac_frame_duration):
-                raise VideoPreviewError("Generated AAC duration differs from the source audio duration")
-
-    if not output.is_file() or output.stat().st_size == 0:
-        raise VideoPreviewError("Generated MP4 preview is empty")
+def inspect_video_preview(ffprobe: str, path: Path) -> VideoInfo:
+    """Check the stored preview streams without walking their frames."""
+    if not path.is_file() or path.stat().st_size == 0:
+        raise VideoPreviewError(f"MP4 preview is missing or empty: {path.name}")
+    info = _inspect_video(ffprobe, path)
+    if info is None or info.video.get("codec_name") != "h264":
+        raise VideoPreviewError("Preview does not contain a readable H.264 stream")
+    if info.presentation_duration is None:
+        raise VideoPreviewError("Preview has no positive video duration")
+    if info.audio is not None and info.audio.get("codec_name") != "aac":
+        raise VideoPreviewError("Preview audio is not AAC")
+    return info
 
 
 def generate_video_preview(
@@ -457,15 +349,6 @@ def generate_video_preview(
     if info is None:
         raise VideoPreviewError(f"Eligible video candidate has no video stream: {original_filename}")
 
-    source_video_timeline = _probe_timeline(ffprobe, original_copy, "v:0", info.video_time_base)
-    duration = _video_duration(info)
-    source_audio_timeline = None
-    if info.audio is not None:
-        audio_tb = _as_fraction(info.audio.get("time_base"))
-        if audio_tb is None:
-            raise VideoPreviewError("First audio stream has no valid time base")
-        source_audio_timeline = _probe_timeline(ffprobe, original_copy, "a:0", audio_tb)
-
     content_width, content_height, canvas_width, canvas_height = _fit_dimensions(
         info.display_width, info.display_height, video_settings.max_dimension
     )
@@ -480,6 +363,7 @@ def generate_video_preview(
         with tempfile.TemporaryDirectory(prefix=".video-work-", dir=preview_directory.parent) as work:
             work_dir = Path(work)
             if watermark_settings.enabled:
+                duration, average_fps = _watermark_timing(ffprobe, original_copy, info)
                 watermark_path = work_dir / "watermark.png"
                 _write_watermark(
                     watermark_path,
@@ -488,7 +372,7 @@ def generate_video_preview(
                     original_size_bytes,
                     (info.display_width, info.display_height),
                     duration,
-                    source_video_timeline,
+                    average_fps,
                     watermark_settings,
                 )
                 video_filter = (
@@ -529,15 +413,11 @@ def generate_video_preview(
             if completed.returncode:
                 details = completed.stderr.strip()[-3000:]
                 raise VideoPreviewError(f"FFmpeg failed for {original_filename}: {details or completed.returncode}")
-            _check_output(
-                ffprobe,
-                output_path,
-                info,
-                source_video_timeline,
-                source_audio_timeline,
-                (canvas_width, canvas_height),
-                video_settings,
-            )
+            preview = inspect_video_preview(ffprobe, output_path)
+            if (preview.video["width"], preview.video["height"]) != (canvas_width, canvas_height):
+                raise VideoPreviewError("Generated preview dimensions do not match the requested scale")
+            if (preview.audio is None) != (info.audio is None):
+                raise VideoPreviewError("Generated preview audio presence differs from the source")
             os.replace(output_path, final_path)
     except VideoPreviewError:
         raise

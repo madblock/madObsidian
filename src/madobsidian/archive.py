@@ -7,7 +7,6 @@ import json
 import os
 import re
 import stat
-import subprocess
 import uuid
 import warnings
 from dataclasses import dataclass
@@ -21,7 +20,7 @@ from madobsidian.config import DEFAULT_CONFIG, ConfigError, ToolsConfig, resolve
 from madobsidian.locking import vault_import_lock
 from madobsidian.synchronization import sync_artifact
 from madobsidian.filenames import filename_problem
-from madobsidian.video_previews import _executable, _inspect_video, is_video_filename
+from madobsidian.video_previews import _executable, inspect_video_preview, is_video_filename
 from madobsidian.previews import is_registered_image_filename
 
 
@@ -228,24 +227,13 @@ def _validate_expected_preview(directory: Path, original: Path, metadata: dict[s
             with Image.open(preview) as image:
                 if image.format != "WEBP":
                     return "image preview is not WebP"
-                image.verify()
-            with Image.open(preview) as image:
                 image.load()
         except (OSError, UnidentifiedImageError) as error:
             return f"image preview cannot be decoded: {error}"
         return None
     try:
         ffprobe = _executable("MADOBSIDIAN_FFPROBE", "ffprobe", tools.ffprobe)
-        ffmpeg = _executable("MADOBSIDIAN_FFMPEG", "ffmpeg", tools.ffmpeg)
-        info = _inspect_video(ffprobe, preview)
-        if info is None or info.video.get("codec_name") != "h264":
-            return "video preview is not a decodable H.264 video"
-        decoded = subprocess.run(
-            [ffmpeg, "-hide_banner", "-nostdin", "-xerror", "-v", "error", "-i", str(preview), "-f", "null", "-"],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False, timeout=1800,
-        )
-        if decoded.returncode != 0:
-            return f"video preview cannot be decoded (FFmpeg exit {decoded.returncode})"
+        inspect_video_preview(ffprobe, preview)
     except (OSError, ValueError) as error:
         return f"cannot validate video preview: {error}"
     return None
@@ -300,7 +288,7 @@ def _scan_locked(root: Path, objects_directory: str | Path, tools: ToolsConfig) 
                 warnings.simplefilter("error", Image.DecompressionBombWarning)
                 result = _scan_object(entry, tools)
         except (OSError, ValueError, MemoryError, Image.DecompressionBombError, Image.DecompressionBombWarning,
-                RuntimeError, subprocess.TimeoutExpired) as error:
+                RuntimeError) as error:
             result = ArchiveProblem(entry.name, f"verification incomplete ({type(error).__name__}): {error}")
         if isinstance(result, ArchiveProblem):
             problems.append(result)

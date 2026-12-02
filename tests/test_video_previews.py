@@ -11,6 +11,7 @@ import struct
 import subprocess
 import tempfile
 import unittest
+from dataclasses import replace
 from fractions import Fraction
 from pathlib import Path
 from unittest import mock
@@ -18,37 +19,45 @@ from unittest import mock
 from PIL import ImageDraw
 
 from madobsidian.archive import scan_archive
-from test_importer import import_fixture
+from madobsidian.config import DEFAULT_CONFIG
+from madobsidian.importer import import_vault
 from madobsidian.video_previews import (
     VIDEO_PREVIEW_THRESHOLD_BYTES,
-    FrameTimeline,
+    VideoInfo,
     VideoPreviewError,
     _inspect_video,
-    _probe_timeline,
+    _probe_video_ticks,
+    _watermark_timing,
 )
+from test_importer import import_fixture
 
 
 class FrameTimelineTests(unittest.TestCase):
-    def _timeline(self, output: str) -> FrameTimeline:
+    def _ticks(self, output: str) -> list[int]:
         process = mock.Mock(stdout=io.StringIO(output))
         process.wait.return_value = 0
         with mock.patch("madobsidian.video_previews.subprocess.Popen", return_value=process):
-            return _probe_timeline("ffprobe", Path("fixture.mp4"), "v:0", Fraction(1, 1000))
+            return _probe_video_ticks("ffprobe", Path("fixture.mp4"))
 
     def test_side_data_and_blank_line_are_part_of_one_decoded_frame(self) -> None:
-        timeline = self._timeline(
+        ticks = self._ticks(
             "frame|best_effort_timestamp=0|side_data|side_data_type=H.26[45] User Data Unregistered SEI message\n"
             "\nframe|best_effort_timestamp=100\nframe|best_effort_timestamp=300\n"
         )
-        self.assertEqual(timeline.frame_count, 3)
-        self.assertEqual(timeline.timestamps, (0, Fraction(1, 10), Fraction(3, 10)))
-        self.assertEqual(timeline.intervals, (Fraction(1, 10), Fraction(1, 5)))
-        self.assertTrue(timeline.variable_frame_rate)
+        self.assertEqual(ticks, [0, 100, 300])
 
     def test_frame_with_missing_or_invalid_timestamp_still_fails(self) -> None:
         for frame in ("frame|", "frame|best_effort_timestamp=N/A", "frame|best_effort_timestamp=invalid"):
             with self.subTest(frame=frame), self.assertRaisesRegex(VideoPreviewError, r"1 frame\(s\).*fixture.mp4"):
-                self._timeline(f"frame|best_effort_timestamp=0\n\n{frame}\nframe|best_effort_timestamp=300\n")
+                self._ticks(f"frame|best_effort_timestamp=0\n\n{frame}\nframe|best_effort_timestamp=300\n")
+
+    def test_missing_stream_duration_reuses_watermark_timestamps(self) -> None:
+        info = VideoInfo({}, None, Fraction(1, 1000), None, 80, 60)
+        with mock.patch("madobsidian.video_previews._probe_video_ticks", return_value=[10, 110, 310]) as probe:
+            duration, fps = _watermark_timing("ffprobe", Path("fixture.mkv"), info)
+        probe.assert_called_once_with("ffprobe", Path("fixture.mkv"))
+        self.assertEqual(duration, Fraction(1, 2))
+        self.assertEqual(fps, 6)
 
 
 class VideoPreviewTests(unittest.TestCase):
@@ -214,17 +223,9 @@ class VideoPreviewTests(unittest.TestCase):
         self._pad_mp4_to(source, VIDEO_PREVIEW_THRESHOLD_BYTES)
         original = _inspect_video(self.ffprobe, source)
         self.assertIsNotNone(original)
-        source_timeline = _probe_timeline(self.ffprobe, source, "v:0", original.video_time_base)
-        frames = json.loads(subprocess.check_output([
-            self.ffprobe, "-v", "error", "-select_streams", "v:0", "-show_frames",
-            "-show_entries", "frame=best_effort_timestamp", "-of", "json", str(source),
-        ]))["frames"]
-        self.assertEqual(
-            source_timeline.timestamps,
-            tuple(int(frame["best_effort_timestamp"]) * original.video_time_base for frame in frames),
-        )
-        self.assertTrue(source_timeline.variable_frame_rate)
-        self.assertGreater(len(set(source_timeline.intervals)), 1)
+        source_times = self._frame_times(source, "v:0", original.video_time_base)
+        intervals = [b - a for a, b in zip(source_times, source_times[1:])]
+        self.assertGreater(len(set(intervals)), 1)
 
         rendered_text: list[str] = []
         original_draw_text = ImageDraw.ImageDraw.text
@@ -237,14 +238,20 @@ class VideoPreviewTests(unittest.TestCase):
             result = self._import_one(source)
         output = self._object_preview(result)
         output_info = _inspect_video(self.ffprobe, output)
-        output_timeline = _probe_timeline(self.ffprobe, output, "v:0", _probe_fraction(output_info.video["time_base"]))
-        self.assertEqual(source_timeline.frame_count, output_timeline.frame_count)
-        tolerance = max(Fraction(1, 1000), original.video_time_base + _probe_fraction(output_info.video["time_base"]))
-        for source_interval, output_interval in zip(source_timeline.intervals, output_timeline.intervals):
+        output_times = self._frame_times(output, "v:0", output_info.video_time_base)
+        self.assertEqual(len(output_times), len(source_times))
+        tolerance = max(Fraction(1, 1000), original.video_time_base + output_info.video_time_base)
+        for source_interval, start, end in zip(intervals, output_times, output_times[1:]):
+            output_interval = end - start
             self.assertLessEqual(abs(source_interval - output_interval), tolerance)
-        self.assertIn("FPS avg", " ".join(rendered_text))
+        self.assertIn(f"{float(len(source_times) / original.presentation_duration):.2f} FPS avg", " ".join(rendered_text))
 
-
+    def _frame_times(self, path: Path, selector: str, time_base: Fraction) -> list[Fraction]:
+        frames = json.loads(subprocess.check_output([
+            self.ffprobe, "-v", "error", "-select_streams", selector, "-show_frames",
+            "-show_entries", "frame=best_effort_timestamp", "-of", "json", str(path),
+        ]))["frames"]
+        return [int(frame["best_effort_timestamp"]) * time_base for frame in frames]
 
     def test_delayed_audio_start_offset_and_duration_are_preserved(self) -> None:
         source = self._make_cfr("delayed-audio.mp4", audio=True, delayed_audio=True)
@@ -252,26 +259,26 @@ class VideoPreviewTests(unittest.TestCase):
         source_probe = self._probe(source)
         source_video = next(s for s in source_probe["streams"] if s["codec_type"] == "video")
         source_audio = next(s for s in source_probe["streams"] if s["codec_type"] == "audio")
-        source_video_timeline = _probe_timeline(
-            self.ffprobe, source, "v:0", _probe_fraction(source_video["time_base"])
+        source_video_times = self._frame_times(
+            source, "v:0", _probe_fraction(source_video["time_base"])
         )
-        source_audio_timeline = _probe_timeline(
-            self.ffprobe, source, "a:0", _probe_fraction(source_audio["time_base"])
+        source_audio_times = self._frame_times(
+            source, "a:0", _probe_fraction(source_audio["time_base"])
         )
-        source_offset = source_audio_timeline.timestamps[0] - source_video_timeline.timestamps[0]
+        source_offset = source_audio_times[0] - source_video_times[0]
 
         result = self._import_one(source)
         output = self._object_preview(result)
         output_probe = self._probe(output)
         output_video = next(s for s in output_probe["streams"] if s["codec_type"] == "video")
         output_audio = next(s for s in output_probe["streams"] if s["codec_type"] == "audio")
-        output_video_timeline = _probe_timeline(
-            self.ffprobe, output, "v:0", _probe_fraction(output_video["time_base"])
+        output_video_times = self._frame_times(
+            output, "v:0", _probe_fraction(output_video["time_base"])
         )
-        output_audio_timeline = _probe_timeline(
-            self.ffprobe, output, "a:0", _probe_fraction(output_audio["time_base"])
+        output_audio_times = self._frame_times(
+            output, "a:0", _probe_fraction(output_audio["time_base"])
         )
-        output_offset = output_audio_timeline.timestamps[0] - output_video_timeline.timestamps[0]
+        output_offset = output_audio_times[0] - output_video_times[0]
         output_offset_tolerance = max(
             Fraction(1024, int(output_audio.get("sample_rate", 48000))),
             _probe_fraction(source_video["time_base"])
@@ -302,10 +309,21 @@ class VideoPreviewTests(unittest.TestCase):
         source = self._make_cfr("threshold.mp4", audio=False)
         self._pad_mp4_to(source, VIDEO_PREVIEW_THRESHOLD_BYTES)
         self.assertEqual(source.stat().st_size, 256_000)
-        result = self._import_one(source)
-        self.assertTrue(self._object_preview(result).is_file())
+        incoming = self.archive / "Incoming"
+        incoming.mkdir(parents=True)
+        source.rename(incoming / source.name)
+        (self.archive / "note.md").write_text("[[threshold.mp4]]")
+        config = replace(DEFAULT_CONFIG, watermark=replace(DEFAULT_CONFIG.watermark, enabled=False))
+        with mock.patch("madobsidian.video_previews._probe_video_ticks") as scan_frames:
+            result, = import_vault(self.archive, config=config)
+            with mock.patch.dict(os.environ, {"MADOBSIDIAN_FFMPEG": str(self.root / "absent-ffmpeg")}):
+                self.assertEqual(scan_archive(self.archive).problems, ())
+            scan_frames.assert_not_called()
+        preview = self._object_preview(result)
+        preview.write_bytes(b"invalid video")
         report = scan_archive(self.archive)
-        self.assertEqual(report.problems, ())
+        self.assertIn("cannot validate video preview", report.problems[0].reason)
+        self.assertEqual(preview.read_bytes(), b"invalid video")
 
     def test_large_nonvideo_input_has_no_video_preview(self) -> None:
         source = self.root / "not-video.bin"
@@ -323,6 +341,26 @@ class VideoPreviewTests(unittest.TestCase):
             self.assertEqual(len(batch.failures), 1)
             self.assertFalse(batch.failures[0]["serious"])
         self.assertEqual(list((self.archive / "objects").iterdir()), [])
+
+    def test_missing_output_audio_rolls_back_after_successful_encode(self) -> None:
+        source = self._make_cfr("missing-audio.mp4", audio=True)
+        self._pad_mp4_to(source, VIDEO_PREVIEW_THRESHOLD_BYTES)
+        run = subprocess.run
+
+        def omit_audio(command, *args, **kwargs):
+            if Path(command[0]) == Path(self.ffmpeg):
+                command = [*command[:-1], "-an", command[-1]]
+            return run(command, *args, **kwargs)
+
+        with mock.patch("madobsidian.video_previews.subprocess.run", side_effect=omit_audio):
+            batch = import_fixture(source, self.archive)
+        failure, = batch.failures
+        self.assertIn("audio presence differs from the source", failure["reason"])
+        self.assertEqual(list((self.archive / "objects").iterdir()), [])
+        self.assertEqual((self.archive / "Incoming" / source.name).read_bytes(), source.read_bytes())
+        self.assertEqual((self.archive / "test-note.md").read_text(), f"[[{source.name}]]")
+        exclusions = json.loads((self.archive / "madobsidian_exclusions.json").read_bytes())
+        self.assertEqual(exclusions[source.name], failure["reason"])
 
     def test_ffmpeg_failure_aborts_import_and_cleans_temporary_object(self) -> None:
         source = self._make_cfr("encode-failure.mp4", audio=False)

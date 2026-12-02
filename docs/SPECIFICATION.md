@@ -93,8 +93,9 @@ If required preview generation fails, keep or safely restore the original in Inc
 
 - Images use WebP, respect EXIF orientation, preserve transparency and fit the configured dimension without enlarging. For animated images use the first frame. Retain the configurable watermark.
 - Videos use full-length H.264 MP4 with AAC when audio exists. Retain the proven FFmpeg timing, variable frame intervals, relative audio start, orientation, scaling, even dimensions and watermark behavior on Windows and Pi.
-- During import, use successful FFmpeg execution, nonempty output and lightweight FFprobe stream checks. Avoid repeat hashing and decoding of previews and routine frame-by-frame comparisons. Exercise duration, variable frame timing and A/V synchronization in development tests.
-- Users can run read-only `verify` to inspect metadata, original size and SHA-256, required previews and incomplete objects. It may perform deeper media checks and reports actionable local problems. Verification never repairs or deletes an original.
+- A successful Pillow save and a nonempty WebP suffice for image import. Video import requires a successful FFmpeg encode and a nonempty MP4. One FFprobe inspection checks H.264, the requested canvas dimensions, positive video duration and the expected AAC audio or silence.
+- With video watermarking enabled, one source video frame scan supplies presentation intervals for VFR detection and the frame count for average FPS. If the stream lacks a duration, the same timestamps supply it. The scan retains its one-million-frame limit. Disabling the watermark skips the frame scan. Stream metadata still supplies the encoder time base, display rotation, dimensions and audio sample rate.
+- Development tests compare source and output frame timing, duration and A/V offsets. Read-only `verify` on permanent archive hosts checks UUID layout, metadata, original size and SHA-256, required preview readability and incomplete transactions. It opens each required WebP once and uses MP4 stream inspection. Frame-by-frame playback integrity and exact timeline equivalence are outside its scope.
 
 ## Future original-media access
 

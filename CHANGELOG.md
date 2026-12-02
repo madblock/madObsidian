@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Video imports validate the encoded streams with FFprobe. Frame-level timing checks run in development tests, and source video timestamps still determine the VFR watermark. Archive verification inspects stored MP4 streams without decoding the entire preview.
+
 - Markdown conflict copies now participate in imports. Removed the allow_unrelated_syncthing_conflicts option and the vault-wide synchronization preflight. Conflicted or transferring Incoming media can retry automatically.
 
 - Import hashes each staged original once. Recovery restores unpublished originals for retry and finishes published note updates using the recorded layout, including after import preferences change.
