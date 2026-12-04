@@ -1,6 +1,6 @@
 # Implementation plan
 
-Develop on `develop`. Tasks 1 through 6 completed the architectural simplification. Windows verification is complete. Manual Pi verification is next.
+Develop on `develop`. Tasks 1 through 6 completed the architectural simplification. Task 007 completed cross-platform qualification. Task 008 is next.
 
 | Task | Deliverable and check |
 | --- | --- |
@@ -11,7 +11,7 @@ Develop on `develop`. Tasks 1 through 6 completed the architectural simplificati
 | 5. Markdown and conflicts | Complete. Import and dry-run share candidate selection. Discover active note references without rescanning every note per candidate. Include conflict notes, skip backup and internal trees, localize transfer checks and remove the conflict option. |
 | 6. Runtime media checks | Complete. Video imports probe output streams and scan source frames only for watermark timing. Windows development tests exercise real VFR, duration and A/V fixtures. |
 | 007A. Windows integration | Complete. Removed the two-peer loopback harness and verified the full remaining suite. |
-| 7 remaining. Pi verification and final integration | Run the pinned candidate on Debian 12, record the full suite and investigate any failures. Integration into master requires separate authorization. |
+| 007C. Pi verification and final integration | Complete. The user verified the Windows-qualified candidate on Debian 12. Integrated the qualified code into `master` by fast-forward. |
 | 8. First vault import and real sync | With separate authorization for infrastructure and production data, verify actual ignore rules and the Windows–Pi full-archive path. Review dry-run, perform the first real import and check convergence and device-local exclusions on all four devices. |
 | 9. Plugin prototype | Test UUID link activation, opening a local original, downloading with progress and storing/reopening a file on Android. Use the results to settle plugin and filesystem integration. |
 | 10. Pi retrieval and VPS proxy | Implement authenticated read-only UUID retrieval and proxy cache hits/misses. Finalize routes and authentication. Confirm the proxy cache stays outside the vault. |
