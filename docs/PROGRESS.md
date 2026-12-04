@@ -1,6 +1,6 @@
 # Project progress
 
-Task 006 is complete on `develop`. The CLI version is `0.3.0`. The integrated `master` baseline is `f82e2cb`. The first production-vault import and real four-device synchronization check are pending.
+Tasks 001–006 completed the architectural simplification. Task 007A verified Windows candidate `6de177c561acc8bafed828bf2460c9e7df8e2a75` on `develop`. The CLI version is `0.3.0`. The integrated `master` baseline is `f82e2cb`. Task 7 awaits manual Pi verification. The first production-vault import and real four-device synchronization check are pending.
 
 ## Current implementation
 
@@ -14,6 +14,10 @@ Task 006 is complete on `develop`. The CLI version is `0.3.0`. The integrated `m
 | Deployment and retrieval | The CLI produces stable original links. A previous test used isolated Syncthing peers on loopback. | Verify real ignore rules and the Windows–Pi archive path. Pi scheduling and backup setup, Android prototype, plugin, retrieval services and device-local caches are pending. |
 
 ## Verification and open issues
+
+- **007A full Windows discovery.** Python 3.11.6 and FFmpeg/FFprobe N-128915-g3d16b774d7-20261115 ran 158 tests across 14 modules in 209.766 seconds. 157 passed, with zero failures or errors. Only `test_linux_only_names_move_to_portable_storage` skipped (`requires POSIX filesystem names`). Real WebP and MP4 generation, variable frame intervals, rotation, delayed audio, killed workers and cross-process locking passed. Removed the standalone two-peer Syncthing harness. Filesystem artifact tests remain. No implementation corrections were needed.
+- **Reproduce from the Windows checkout root.** Set `PYTHONPATH` to the absolute `src` directory and `MADOBSIDIAN_FFMPEG` and `MADOBSIDIAN_FFPROBE` to the absolute `ffmpeg.exe` and `ffprobe.exe` paths under `ffmpeg-master-latest-win64-gpl/bin/`. Run `.\.venv\Scripts\python.exe -m unittest discover -s tests -v`. The existing environment otherwise imports an older CLI.
+- **Task 008 configuration preparation.** Keep current machine-specific values. Remove `[images] format`, `[videos] format`, `[videos] video_codec`, `[videos] audio_codec` and, if present, `[general] allow_unrelated_syncthing_conflicts`. The vault exclusions file is now `madobsidian_exclusions.json`. Review any old INI entries for exclusions that should carry forward before the first production import. Each desired JSON entry maps an Incoming-relative path to its reason.
 
 - **Task 006 verification on Windows.** Python 3.11.6 with FFmpeg/FFprobe build N-128915-g3d16b774d7 ran 158 focused tests. 157 passed and the POSIX-only filename case was skipped. Real clips exercised rotation, CFR, VFR average-FPS text and frame intervals, silence, duration and delayed audio. A successful encode missing expected audio rolled back. Archive inspection passed without FFmpeg and detected an invalid stored MP4.
 - **Task 006 timing on Windows.** Importing one disposable five-second, 480×270, 25 FPS clip with audio and watermark took 25.0 seconds before simplification and 14.4 seconds afterward. Each run timed import only. This single comparison uses the local FFmpeg build and does not measure Pi throughput.
