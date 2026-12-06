@@ -59,7 +59,7 @@ Import and dry-run read active references in ordinary Markdown notes and Syncthi
 
 ## Deployment on the four devices
 
-Run imports on one device at a time. The Pi is the primary importer and Windows handles occasional manual imports. Allow Syncthing to converge before switching. The operating plan calls for a daily full-vault RAR backup on the Pi before the 04:00 import. Scheduling, backup setup and live synchronization verification are pending.
+Run imports on one device at a time. The Pi is the primary importer and Windows handles occasional manual imports. Allow Syncthing to converge before switching. The Pi's 04:00 Europe/Moscow workflow imports after a successful Restic backup. See the [deployment record](docs/PROGRESS.md) for restore results and outstanding unattended-run confirmation.
 
 All four devices need notes, **Incoming and its contents**, object metadata, previews, small originals and the shared exclusions file. Android can therefore attach new photos and videos for the Pi to import. Keep large archived originals permanently on Windows and the Pi. The VPS is the synchronization intermediary. Its future cache and Android's future cache live outside the synchronized vault.
 

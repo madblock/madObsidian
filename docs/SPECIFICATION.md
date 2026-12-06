@@ -6,9 +6,9 @@ This document defines the approved target for one trusted user with one vault. T
 
 | Device | Vault and media responsibilities |
 | --- | --- |
-| Raspberry Pi | Primary importer, permanent full-resolution archive and future authenticated retrieval service. Plan a daily import at 04:00 while the vault is idle, preceded by a daily full-vault RAR backup. Backup implementation and scheduling are separate operational work. |
+| Raspberry Pi | Primary importer, permanent full-resolution archive and future authenticated retrieval service. Run a daily workflow at 04:00 Europe/Moscow, importing after a successful Restic vault backup. |
 | Windows PC | Obsidian client, permanent full-resolution archive, occasional manual imports and future plugin. |
-| VPS | Syncthing intermediary and future authenticated caching proxy. Large archived originals are retained only as cache entries. |
+| VPS2 | Syncthing intermediary and future authenticated caching proxy. Large archived originals are retained only as cache entries. |
 | Android | Obsidian client that creates notes and attaches images and videos in Incoming. Future plugin and device-local cache provide on-demand access to large originals. |
 
 Only one device imports at a time. Let synchronization converge before switching importers. Protect original bytes against ordinary failures. Derived data can be regenerated. Design formats for an empty archive without backward compatibility or migrations. This assumption grants no permission to modify existing data.
@@ -18,7 +18,7 @@ Only one device imports at a time. Let synchronization converge before switching
 - **All four devices** synchronize Markdown notes, the entire resolved Incoming directory, per-object metadata, optimized previews, small archived originals and the vault-root failed-import exclusions file.
 - **Windows and Pi** synchronize the complete permanent archive, including large originals. VPS and Android exclude each published object's `originals/` directory and fetch large originals on demand.
 - **Local only** includes unpublished staging on every device, caches and their inventories, logs, locks and machine configuration. The journal stays inside the object. Publication makes a pending journal eligible to synchronize with its object.
-- Use simple directory exclusions. The actual ignore rules, peers and route for Windows–Pi full-archive synchronization require real-device verification.
+- Use simple directory exclusions. The deployed ignore rules and Windows–Pi full-archive route are recorded in [project progress](PROGRESS.md).
 
 ## Objects, links and configuration
 

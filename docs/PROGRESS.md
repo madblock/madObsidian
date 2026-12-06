@@ -1,17 +1,14 @@
 # Project progress
 
-Task 007 is complete. Windows and Raspberry Pi qualified the same candidate, `6de177c561acc8bafed828bf2460c9e7df8e2a75`, for integration into `master`. The CLI version is `0.3.0`. Task 008 can proceed with separate authorization for deployment, the first production-vault import and four-device synchronization verification.
+The CLI version is `0.3.0`. Task 008 production deployment and the first production import are complete. The user supplied the following operational evidence. Confirmation of the first unattended daily run is outstanding.
 
-## Current implementation
+## Task 008 deployment
 
-| Area | Implemented | Pending |
-| --- | --- | --- |
-| Archive and configuration | Status, import and read-only verify. Each UUID's metadata records the original path and SHA-256. Verification follows the stored layout after threshold changes. Format and codec choices are fixed in code. | Production configuration review and deployment. |
-| Exclusions and coordination | Shared `madobsidian_exclusions.json` maps exact Incoming-relative paths to failure reasons. Import, recovery and verify use one non-blocking local OS lock. Busy imports report a successful skip. | Review existing production exclusions before import. |
-| Import and recovery | Staged originals are hashed once. The journal travels with the object through publication. Recovery restores unpublished originals or finishes pending note edits using the recorded layout. | Real-device recovery after synchronization at Task 8. |
-| Markdown and sync | Active references are indexed once during discovery. Conflict notes participate. Incoming artifacts defer affected media without permanent exclusions. Recovery checks the transaction inputs. | Four-device synchronization qualification at Task 8. |
-| Media | Oriented WebP and full-length H.264/AAC previews. Video imports use lightweight output stream inspection and one source timestamp scan when watermarking is enabled. Explicit verification hashes permanent originals and checks stored preview readability. | First production-vault import. |
-| Deployment and retrieval | The CLI produces stable original links. A previous test used isolated Syncthing peers on loopback. | Verify real ignore rules and the Windows–Pi archive path. Pi scheduling and backup setup, Android prototype, plugin, retrieval services and device-local caches are pending. |
+- Windows and Raspberry Pi are direct Syncthing peers retaining permanent originals. Incoming, Markdown, metadata, previews and small originals synchronize on Windows, Pi, VPS2 (replacing VPS1) and Android. All use `/objects/.incomplete-*`. VPS2 and Android additionally use `/objects/*/originals`.
+- Pi checkout and environment are `/home/pi/madobsidian-app` and its `.venv`. Run `.venv/bin/madObsidian` with the capital O on Linux. Python is 3.11.2 and FFmpeg/FFprobe are 5.1.9. Under `/mnt/usb1/madObsidian/`, the vault is `vault/` and configuration is `config.ini`. Obsolete keys were removed and processing preferences retained.
+- RAR compression was unavailable on the Pi. Native ARM64 Restic 0.14.0 uses format v2, one repository per calendar year at `/mnt/usb1/madObsidian/backups/YYYY/`, with `backups/password.txt` under the same base. Each year starts with a full backup followed by incremental deduplicated daily snapshots. Keep every snapshot, without routine pruning. Retain the current and previous three calendar years and delete expired repositories manually. Vault and backups share a physical drive, so drive failure can destroy both.
+- Under the same base, `daily.sh` starts at 04:00 Europe/Moscow, runs `backup.sh` and imports only after backup success. Logs go to `logs/YYYY-MM-DD.log`. Initial snapshot `c5e04724` in `backups/2026/` processed 116 files and 40 directories (85.584 MiB), storing 72.869 MiB in about four seconds. A full temporary restore compared recursively equal to the live vault.
+- Dry-run found five eligible files, four expected skips, zero pending recoveries and zero failures. Import produced five objects (four large originals and one small shared original), three WebP previews, one MP4 preview and five updated notes. Four Incoming files remained and zero imports failed. The dataset covered MP4, GIF, JPEG, PNG and Cyrillic names. The user confirmed archive checks, real-device synchronization and visual preview inspection.
 
 ## Verification and open issues
 
@@ -32,6 +29,6 @@ Task 007 is complete. Windows and Raspberry Pi qualified the same candidate, `6d
 - **Task 002 on Windows.** Focused archive, configuration and CLI tests passed (53). Importer, vault, locking, platform and transaction tests passed (63 passed, one POSIX-only skip). The preview, media eligibility and watermark tests passed (27), including real WebP and FFmpeg/FFprobe runs for video duration, VFR and delayed audio. The threshold regression imports into both storage classes and verifies them after changing the setting. No Pi or Syncthing loopback run was performed for this task.
 - **Previous full Windows run at `8bee1ef`.** The recorded full run of `python -m unittest discover -s tests -v` discovered 178 tests. 177 passed, one POSIX-only filename test was skipped, and there were zero failures or errors. This run included the loopback test.
 - **Raspberry Pi.** An earlier Debian 12 / FFmpeg 5.1.9 run reported nine errors and one failure in 171 tests. The subsequent fixture and timing fixes passed 12 focused video tests on Windows with FFmpeg 5.1.2.
-- **Infrastructure.** No production-vault import or four-device verification has been recorded. Confirm that large originals can reach both permanent archive devices while the VPS excludes them. Exact retrieval routes, authentication, Android file access and per-device cache sizes remain open.
+- **Outstanding.** Observe the first unattended daily run. Retrieval routes, authentication, Android file access and cache sizes remain open.
 
 The [implementation plan](IMPLEMENTATION_PLAN.md) assigns the remaining work.
