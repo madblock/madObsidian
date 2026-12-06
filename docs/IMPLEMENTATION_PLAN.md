@@ -13,7 +13,8 @@ Develop on `develop`. Tasks 1 through 6 completed the architectural simplificati
 | 007A. Windows integration | Complete. Removed the two-peer loopback harness and verified the full remaining suite. |
 | 007C. Pi verification and final integration | Complete. The user verified the Windows-qualified candidate on Debian 12. Integrated the qualified code into `master` by fast-forward. |
 | 8. First vault import and real sync | Complete per user report. The initial unattended daily execution awaits observation. |
-| 9. Plugin prototype | Test UUID link activation, opening a local original, downloading with progress and storing/reopening a file on Android. Use the results to settle plugin and filesystem integration. |
+| 009A. Plugin foundation | Direct lookup, diagnostic command and both URI experiments implemented. Run the [Windows and Android qualification](../plugin/README.md) before choosing a URI. |
+| 009B. Subsequent device prototypes | Test UUID link activation, opening a local original, downloading with progress and storing/reopening a file on Android. Use the results to settle plugin and filesystem integration. |
 | 10. Pi retrieval and VPS proxy | Implement authenticated read-only UUID retrieval and proxy cache hits/misses. Finalize routes and authentication. Confirm the proxy cache stays outside the vault. |
 | 11. Plugin and Android cache | Implement local lookup, download, progress, failure/retry and SHA-256 verification. Implement and exercise device-local inventory, pinning, age/size eviction and reconciliation on caching devices. |
 | 12. End-to-end workflow | Exercise Android attachment creation, Pi import, vault convergence, Windows local opening and Android retrieval through the VPS, including a cached repeat open. |

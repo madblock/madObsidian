@@ -10,6 +10,10 @@ The CLI version is `0.3.0`. Task 008 production deployment and the first product
 - Under the same base, `daily.sh` starts at 04:00 Europe/Moscow, runs `backup.sh` and imports only after backup success. Logs go to `logs/YYYY-MM-DD.log`. Initial snapshot `c5e04724` in `backups/2026/` processed 116 files and 40 directories (85.584 MiB), storing 72.869 MiB in about four seconds. A full temporary restore compared recursively equal to the live vault.
 - Dry-run found five eligible files, four expected skips, zero pending recoveries and zero failures. Import produced five objects (four large originals and one small shared original), three WebP previews, one MP4 preview and five updated notes. Four Incoming files remained and zero imports failed. The dataset covered MP4, GIF, JPEG, PNG and Cyrillic names. The user confirmed archive checks, real-device synchronization and visual preview inspection.
 
+## Task 009A plugin foundation
+
+The TypeScript plugin resolves a UUID from per-object metadata, checks the recorded local original and opens it when available. It includes a diagnostic command, a native Obsidian URI handler and a rendered-anchor experiment for the importer's custom URI. Windows build verification used Node.js 20.19.0 and npm 10.8.2. A clean lockfile install succeeded, strict TypeScript checking and bundling passed, and all four pure-logic tests passed. See the [installation and qualification procedure](../plugin/README.md). Windows and Android Obsidian runtime qualification, the final URI choice, retrieval and caching remain pending.
+
 ## Verification and open issues
 
 - **007A full Windows discovery.** Python 3.11.6 and FFmpeg/FFprobe N-128915-g3d16b774d7-20261115 ran 158 tests across 14 modules in 209.766 seconds. 157 passed, with zero failures or errors. Only `test_linux_only_names_move_to_portable_storage` skipped (`requires POSIX filesystem names`). Real WebP and MP4 generation, variable frame intervals, rotation, delayed audio, killed workers and cross-process locking passed. Removed the standalone two-peer Syncthing harness. Filesystem artifact tests remain. No implementation corrections were needed.

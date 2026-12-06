@@ -1,6 +1,6 @@
 # madObsidian specification
 
-This document defines the approved target for one trusted user with one vault. The existing CLI already imports referenced media and produces previews. The CLI verifies UUID objects directly. Retrieval services and the plugin are pending. Consult the [progress record](PROGRESS.md) for implementation status and the [README](../README.md) for commands supported today.
+This document defines the approved target for one trusted user with one vault. The existing CLI already imports referenced media and produces previews. The CLI verifies UUID objects directly. The plugin implements prototype local access. Retrieval services are pending. Consult the [progress record](PROGRESS.md) for implementation status and the [README](../README.md) for commands supported today.
 
 ## Operating model
 
@@ -103,7 +103,7 @@ If required preview generation fails, keep or safely restore the original in Inc
 
 **VPS proxy.** Authenticate retrieval requests. Serve a cached original on a hit and fetch it from the Pi on a miss. Keep the cache outside the synchronized vault and independent of the permanent archive.
 
-**Obsidian plugin.** Recognize `madobsidian://UUID`. Open a permanent local original when available, then try a local cached copy. Otherwise offer **Download original**. Display progress, failures and a retry action. Verify downloaded bytes against the object's SHA-256 before making the file available. Maintain local cache information. Permanent archive management and media conversion belong to the importer. Prototype Android link handling, local file opening, download progress and cache access before fixing the plugin design.
+**Obsidian plugin.** Qualify the importer's `madobsidian://UUID` and the experimental native `obsidian://madobsidian?id=UUID` before selecting a permanent link format. Open a permanent local original when available, then try a local cached copy. Otherwise offer **Download original**. Display progress, failures and a retry action. Verify downloaded bytes against the object's SHA-256 before making the file available. Maintain local cache information. Permanent archive management and media conversion belong to the importer. Prototype Android link handling, local file opening, download progress and cache access before fixing the plugin design.
 
 **Cache inventory and eviction.** On each caching device, keep a local `cached-objects.json` keyed by UUID. Each entry records size in bytes, last access in UTC ISO 8601 and a Boolean pinned flag. Update access time when serving or opening an object. Reconcile missing files and stale inventory with the local cache contents. The inventory describes only that device's disposable copies.
 

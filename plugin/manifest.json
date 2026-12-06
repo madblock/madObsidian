@@ -1,0 +1,9 @@
+{
+  "id": "madobsidian",
+  "name": "madObsidian",
+  "version": "0.1.0",
+  "minAppVersion": "1.1.1",
+  "description": "Look up archived media by UUID and open local originals.",
+  "author": "madObsidian",
+  "isDesktopOnly": false
+}

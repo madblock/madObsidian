@@ -61,7 +61,7 @@ Import and dry-run read active references in ordinary Markdown notes and Syncthi
 
 Run imports on one device at a time. The Pi is the primary importer and Windows handles occasional manual imports. Allow Syncthing to converge before switching. The Pi's 04:00 Europe/Moscow workflow imports after a successful Restic backup. See the [deployment record](docs/PROGRESS.md) for restore results and outstanding unattended-run confirmation.
 
-All four devices need notes, **Incoming and its contents**, object metadata, previews, small originals and the shared exclusions file. Android can therefore attach new photos and videos for the Pi to import. Keep large archived originals permanently on Windows and the Pi. The VPS is the synchronization intermediary. Its future cache and Android's future cache live outside the synchronized vault.
+All four devices need notes, **Incoming and its contents**, object metadata, previews, small originals and the shared exclusions file. Android can therefore attach new photos and videos for the Pi to import. Keep large archived originals permanently on Windows and the Pi. VPS2 is the synchronization intermediary. Future caches on VPS2 and Android must stay outside the synchronized data.
 
 These example local `.stignore` patterns assume the default vault layout. On **all four devices**, exclude unpublished staging with this pattern.
 
@@ -75,7 +75,11 @@ On **VPS and Android only**, also exclude the large-original directories.
 /objects/*/originals
 ```
 
-These root-anchored patterns match the named directories and all their contents. Replace /objects with the vault-relative archive prefix for a custom objects path. [Syncthing ignore patterns](https://docs.syncthing.net/users/ignoring.html#patterns) Leave Incoming and the shared exclusions file synchronized. Keep logs, locks, machine configuration, caches and cache inventories local. A pending journal synchronizes with its published UUID directory. Rerun import on a permanent archive host after convergence to finish pending note edits. Confirm the actual ignore rules and the full-archive synchronization path between Windows and Pi on real infrastructure. A VPS that excludes large originals cannot relay those files.
+These root-anchored patterns match the named directories and all their contents. Replace /objects with the vault-relative archive prefix for a custom objects path. [Syncthing ignore patterns](https://docs.syncthing.net/users/ignoring.html#patterns) Leave Incoming and the shared exclusions file synchronized. Keep logs, locks, machine configuration, caches and cache inventories local. A pending journal synchronizes with its published UUID directory. Rerun import on a permanent archive host after convergence to finish pending note edits. Windows and Pi synchronize large originals directly as peers. A VPS that excludes large originals cannot relay those files.
+
+## Obsidian plugin prototype
+
+See the [plugin guide](plugin/README.md) for the npm build, Windows installation, diagnostic command, URI test note and Android investigation.
 
 ## Engineering documentation
 
