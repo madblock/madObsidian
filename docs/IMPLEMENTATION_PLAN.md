@@ -19,4 +19,4 @@ Develop on `develop`. Tasks 1 through 6 completed the architectural simplificati
 | 11. Plugin and Android cache | Implement local lookup, download, progress, failure/retry and SHA-256 verification. Implement and exercise device-local inventory, pinning, age/size eviction and reconciliation on caching devices. |
 | 12. End-to-end workflow | Exercise Android attachment creation, Pi import, vault convergence, Windows local opening and Android retrieval through the VPS, including a cached repeat open. |
 
-Integration into `master`, deployment, Pi access and changes to production data require separate authorization.
+Follow the [development authorization](../AGENTS.md#development-autonomy) for branch operations, device access and production work.
