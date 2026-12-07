@@ -9,7 +9,9 @@
   },
   "devDependencies": {
     "@codemirror/language": "6.11.3",
+    "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.2",
+    "@lezer/markdown": "1.8.3",
     "@types/node": "20.19.0",
     "esbuild": "0.25.12",
     "obsidian": "1.1.1",

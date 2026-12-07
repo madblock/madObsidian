@@ -1,8 +1,14 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
+import * as fs from "node:fs/promises";
+import { join } from "node:path";
+import { defineLanguageFacet, Language } from "@codemirror/language";
+import { EditorState } from "@codemirror/state";
+import { parser } from "@lezer/markdown";
 import { linkedId, locateOriginal, originalMetadata, parseUuid } from "../src/lookup";
 import { downloadTestFile, testEndpoint, verifyBytes } from "../src/cache-test";
 import { Availability } from "../src/availability";
+import { linkDecorations } from "../src/render";
 
 const id = "ad645da2-f1dc-4adf-885d-1172759aaa23";
 const name = "Кот #1.jpg";
@@ -102,6 +108,105 @@ test("mounted links refresh on object changes and unsubscribe on removal", async
     availability.refreshDisplayed();
     await settled();
     assert.deepEqual(labels, ["Download original", "Open original", "Original unavailable"]);
+});
+
+test("Live Preview replaces complete native links independently of their captions and exposes selected source", () => {
+    const uri = "obsidian://madobsidian?id=" + id;
+    const links = ["original", "Open original video", "**Open original image**", "caption with \\[brackets\\]"]
+        .map(caption => `[${caption}](${uri})`);
+    const doc = [
+        "Header", links.join(" then "), `[original](https://example.invalid) [other](obsidian://open?file=note)`,
+        `![image](${uri})`, "`" + links[0] + "`", "```md", links[1], "```",
+    ].join("\n");
+    const language = new Language(defineLanguageFacet(), parser);
+    const state = EditorState.create({ doc, extensions: [language] });
+    const availability = new Availability(fixture().adapter);
+    const ranges = (state: EditorState) => {
+        const replaced: string[] = [];
+        const visibleRanges = [{ from: 0, to: state.doc.length }];
+        for (const cursor = linkDecorations({ state, visibleRanges }, availability).iter(); cursor.value; cursor.next()) {
+            replaced.push(state.doc.sliceString(cursor.from, cursor.to));
+            assert.ok(cursor.value.spec.widget);
+        }
+        return replaced;
+    };
+    assert.deepEqual(ranges(state), links);
+    const editing = state.update({ selection: { anchor: doc.indexOf(links[1]) + 3 } }).state;
+    assert.deepEqual(ranges(editing), [links[0], links[2], links[3]]);
+    assert.deepEqual(ranges(editing.update({ selection: { anchor: 0 } }).state), links);
+    assert.equal(editing.doc.toString(), doc);
+});
+
+test("disk changes refresh both displayed captions; activation rechecks the recorded files", async t => {
+    const root = await fs.mkdtemp(join("build", "availability-"));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    const disk = {
+        read: (path: string) => fs.readFile(join(root, path), "utf8"),
+        stat: async (path: string) => {
+            const info = await fs.stat(join(root, path)).catch((error: NodeJS.ErrnoException) => {
+                if (error.code !== "ENOENT") throw error;
+                return null;
+            });
+            return info && { type: info.isFile() ? "file" as const : "folder" as const, size: info.size, ctime: info.ctimeMs, mtime: info.mtimeMs };
+        },
+    };
+    const objectDir = join(root, "objects", id);
+    await fs.mkdir(join(objectDir, "previews"), { recursive: true });
+    await fs.writeFile(join(objectDir, "previews", "preview.webp"), "preview");
+    await fs.mkdir(join(root, paths.permanentPath), { recursive: true }); // A directory cannot be opened as an original.
+    await fs.writeFile(join(root, metadataPath), recorded);
+    const availability = new Availability(disk);
+    const captions = ["", ""];
+    const stop = captions.map((_, i) => availability.watch(id, label => captions[i] = label));
+    const check = async (label: string, path: string | null) => {
+        assert.equal((await availability.lookup(id)).localPath, path);
+        assert.deepEqual(captions, [label, label]);
+    };
+    await check("Download original", null);
+    await fs.rmdir(join(root, paths.permanentPath));
+    await fs.writeFile(join(root, paths.permanentPath), "abc");
+    await check("Open original", paths.permanentPath);
+    await fs.unlink(join(root, paths.permanentPath));
+    await check("Download original", null); // No vault notification before activation.
+    await fs.mkdir(join(root, ".madobsidian-cache", id), { recursive: true });
+    await fs.writeFile(join(root, paths.cachePath), "abc");
+    await check("Open original", paths.cachePath);
+    await fs.writeFile(join(root, metadataPath), "{");
+    await assert.rejects(availability.lookup(id), /invalid JSON/);
+    assert.deepEqual(captions, ["Original unavailable", "Original unavailable"]);
+    await fs.unlink(join(root, metadataPath));
+    await assert.rejects(availability.lookup(id), /Missing metadata/);
+    assert.deepEqual(captions, ["Original unavailable", "Original unavailable"]);
+    for (const unsubscribe of stop) unsubscribe();
+});
+
+test("refocus after external deletion supersedes an older in-flight available result", async () => {
+    const { adapter, files } = fixture();
+    files.set(paths.permanentPath, 3);
+    const stat = adapter.stat;
+    let release!: () => void;
+    let started!: () => void;
+    const gate = new Promise<void>(resolve => release = resolve);
+    const firstCheck = new Promise<void>(resolve => started = resolve);
+    adapter.stat = async path => {
+        const result = await stat(path);
+        if (path === paths.permanentPath && result) {
+            started();
+            await gate;
+        }
+        return result;
+    };
+    const labels: string[] = [];
+    const availability = new Availability(adapter);
+    const stop = availability.watch(id, label => labels.push(label));
+    await firstCheck;
+    files.delete(paths.permanentPath);
+    availability.refreshDisplayed();
+    await new Promise(resolve => setImmediate(resolve));
+    release();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(labels, ["Download original"]);
+    stop();
 });
 
 const endpoint = "https://example.invalid/fixture";

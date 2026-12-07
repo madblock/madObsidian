@@ -13,6 +13,8 @@ This document defines the approved target for one trusted user with one vault. T
 
 Only one device imports at a time. Let synchronization converge before switching importers. Protect original bytes against ordinary failures. Derived data can be regenerated. Design formats for an empty archive without backward compatibility or migrations. This assumption grants no permission to modify existing data.
 
+Restic backups of the permanent archive must include all originals in `objects/<uuid>/shared/` and `objects/<uuid>/originals/`, regardless of age. Start each annual repository with the full permanent archive. Retiring an old repository expires its snapshot history. The media stay in the archive and in subsequent backups. Only redundant device-local downloads in `.madobsidian-cache/` qualify for a cache-copy exclusion.
+
 ## Synchronization boundary
 
 - **All four devices** synchronize Markdown notes, the entire resolved Incoming directory, per-object metadata, optimized previews, small archived originals and the vault-root failed-import exclusions file.
@@ -103,7 +105,7 @@ If required preview generation fails, keep or safely restore the original in Inc
 
 **VPS proxy.** Authenticate retrieval requests. Serve a cached original on a hit and fetch it from the Pi on a miss. Keep the cache outside the synchronized vault and independent of the permanent archive.
 
-**Original-media URI.** The importer emits `[original](obsidian://madobsidian?id=UUID)`. The plugin registers the native action with `registerObsidianProtocolHandler`. Local availability changes the rendered label or adjacent Live Preview indicator. Existing notes retain their stored Markdown.
+**Original-media URI.** The importer emits `[original](obsidian://madobsidian?id=UUID)`. The plugin registers the native action with `registerObsidianProtocolHandler`. Reading View and Live Preview show a single actionable label for the URI regardless of its stored caption. The label reflects availability on the device. Source editing preserves the underlying Markdown.
 
 **Task 010 network decision.** Reuse the user's VPS2 Caddy reverse proxy, DuckDNS hostname `algol64.duckdns.org`, existing HTTPS reverse-proxy connectivity to Raspberry Pi services and HTTP Basic Authentication configuration. The proposed public route is `GET /madobsidian/objects/UUID/original`. Caddy will terminate HTTPS and authenticate with separate madObsidian credentials. A small VPS2 caching proxy will serve hits and forward misses to the read-only Pi service. Android will cache the response on demand. Existing infrastructure suffices. Keep secrets out of synchronized plugin settings, source, Git and logs. Select credentials, ports, private addresses and Caddyfile details in Task 010.
 

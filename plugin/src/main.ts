@@ -1,10 +1,22 @@
-import { App, FileSystemAdapter, Modal, Notice, Platform, Plugin, requestUrl, Setting, TAbstractFile, TFile } from "obsidian";
+import { App, editorLivePreviewField, FileSystemAdapter, MarkdownRenderChild, Modal, Notice, Platform, Plugin, requestUrl, Setting, TAbstractFile, TFile } from "obsidian";
 import { Availability } from "./availability";
 import { downloadTestFile, verifyBytes } from "./cache-test";
 import { linkedId, locateOriginal, originalUriPrefix } from "./lookup";
-import { liveIndicators, ReadingLabel } from "./render";
+import { liveLinks, watchLabel } from "./render";
 
 type Operation = "Open original" | "Download test file" | "Verify cached test file";
+
+class ReadingLabel extends MarkdownRenderChild {
+    constructor(private link: HTMLAnchorElement, private id: string, private availability: Availability) {
+        super(link);
+    }
+
+    onload() {
+        const caption = Array.from(this.link.childNodes);
+        this.register(watchLabel(this.link, this.id, this.availability));
+        this.register(() => this.link.replaceChildren(...caption));
+    }
+}
 
 class ObjectPrompt extends Modal {
     constructor(app: App, private operation: Operation, private submit: (id: string, url: string) => void) {
@@ -84,7 +96,7 @@ export default class ArchivePlugin extends Plugin {
                 if (id) context.addChild(new ReadingLabel(link, id, availability));
             }
         });
-        this.registerEditorExtension(liveIndicators(availability));
+        this.registerEditorExtension(liveLinks(availability, editorLivePreviewField));
         const changed = (file: TAbstractFile) => availability.changed(file.path);
         this.registerEvent(vault.on("create", changed));
         this.registerEvent(vault.on("modify", changed));
@@ -94,6 +106,7 @@ export default class ArchivePlugin extends Plugin {
             availability.changed(file.path);
         }));
         this.registerDomEvent(window, "focus", () => availability.refreshDisplayed());
+        this.registerEvent(this.app.workspace.on("active-leaf-change", () => availability.refreshDisplayed()));
         this.registerDomEvent(document, "visibilitychange", () => {
             if (!document.hidden) availability.refreshDisplayed();
         });
@@ -119,6 +132,7 @@ export default class ArchivePlugin extends Plugin {
                     throw new Error("Original resolves outside its recorded location.");
                 }
                 const shell: { openPath(path: string): Promise<string> } = require("electron").shell;
+                new Notice("Opening original in associated viewer…", 2000);
                 const error = await shell.openPath(file);
                 if (error) throw new Error(error);
             } else if (path === object.cachePath && media) {

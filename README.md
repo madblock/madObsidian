@@ -61,6 +61,8 @@ Import and dry-run read active references in ordinary Markdown notes and Syncthi
 
 Run imports on one device at a time. The Pi is the primary importer and Windows handles occasional manual imports. Allow Syncthing to converge before switching. The Pi's 04:00 Europe/Moscow workflow imports after a successful Restic backup. See the [deployment record](docs/PROGRESS.md) for restore results and outstanding unattended-run confirmation.
 
+Include every permanent original under `objects/<uuid>/shared/` and `objects/<uuid>/originals/` in Restic vault backups regardless of media age. Annual repository retention controls the available snapshot history. Permanent originals continue into each new year's backups. Only redundant downloaded media under the device-local `.madobsidian-cache/` may be excluded as cache copies.
+
 All four devices need notes, **Incoming and its contents**, object metadata, previews, small originals and the shared exclusions file. Android can therefore attach new photos and videos for the Pi to import. Keep large archived originals permanently on Windows and the Pi. VPS2 is the synchronization intermediary. Future caches on VPS2 and Android must stay outside the synchronized data.
 
 These example local `.stignore` patterns assume the default vault layout. On **all four devices**, exclude unpublished staging with this pattern.

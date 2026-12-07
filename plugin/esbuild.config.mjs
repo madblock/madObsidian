@@ -8,6 +8,6 @@ if (process.argv.includes("--test")) {
 } else {
     await build({
         entryPoints: ["src/main.ts"], bundle: true, format: "cjs", target: "es2018",
-        external: ["obsidian", "@codemirror/view", "@codemirror/language", "electron", "fs/promises"], outfile: "main.js",
+        external: ["obsidian", "@codemirror/state", "@codemirror/view", "@codemirror/language", "electron", "fs/promises"], outfile: "main.js",
     });
 }
