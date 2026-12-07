@@ -10,9 +10,13 @@ The CLI version is `0.3.0`. Task 008 production deployment and the first product
 - Under the same base, `daily.sh` starts at 04:00 Europe/Moscow, runs `backup.sh` and imports only after backup success. Logs go to `logs/YYYY-MM-DD.log`. Initial snapshot `c5e04724` in `backups/2026/` processed 116 files and 40 directories (85.584 MiB), storing 72.869 MiB in about four seconds. A full temporary restore compared recursively equal to the live vault.
 - Dry-run found five eligible files, four expected skips, zero pending recoveries and zero failures. Import produced five objects (four large originals and one small shared original), three WebP previews, one MP4 preview and five updated notes. Four Incoming files remained and zero imports failed. The dataset covered MP4, GIF, JPEG, PNG and Cyrillic names. The user confirmed archive checks, real-device synchronization and visual preview inspection.
 
-## Task 009A plugin foundation
+## Task 009 plugin qualification
 
-The TypeScript plugin resolves a UUID from per-object metadata, checks the recorded local original and opens it when available. It includes a diagnostic command, a native Obsidian URI handler and a rendered-anchor experiment for the importer's custom URI. Windows build verification used Node.js 20.19.0 and npm 10.8.2. A clean lockfile install succeeded, strict TypeScript checking and bundling passed, and all four pure-logic tests passed. See the [installation and qualification procedure](../plugin/README.md). Windows and Android Obsidian runtime qualification, the final URI choice, retrieval and caching remain pending.
+- **009A foundation.** Implemented direct UUID lookup and the diagnostic command. The Windows build passed strict TypeScript checking and four logic tests.
+- **009B Windows runtime, user-reported.** The plugin loaded. Activating the custom `madobsidian://` scheme produced the Windows application-selection prompt. The native `obsidian://madobsidian?id=UUID` worked with ordinary click and Ctrl+click. Videos opened in MPC and images in ACDSee. Metadata and original-path resolution worked. Missing local originals produced the expected remote-retrieval-not-implemented notice.
+- **009C implementation.** New imports and recovery use the native original link. Reading View labels and Live Preview indicators resolve per object. A disposable HTTPS test writes verified bytes under `.madobsidian-cache/<uuid>/`; a separate command reads and verifies the cached file after restart.
+- **009C automated on Windows.** Strict TypeScript checking and the plugin bundle passed. Eight Node tests exercised native destinations, lookup, metadata validation, refresh and simulated cache success/failure. Five focused Python importer, Markdown and recovery modules ran 63 tests with 62 passes and one POSIX-only skip.
+- **Runtime pending.** The agent ran no Obsidian runtime tests. The 009C Windows regression and all physical Android checks await the user, including hidden cache access and indexing, buffered transfer limits, persistence, audio and playback. See the [device procedure and results to capture](../plugin/README.md).
 
 ## Verification and open issues
 
@@ -33,6 +37,6 @@ The TypeScript plugin resolves a UUID from per-object metadata, checks the recor
 - **Task 002 on Windows.** Focused archive, configuration and CLI tests passed (53). Importer, vault, locking, platform and transaction tests passed (63 passed, one POSIX-only skip). The preview, media eligibility and watermark tests passed (27), including real WebP and FFmpeg/FFprobe runs for video duration, VFR and delayed audio. The threshold regression imports into both storage classes and verifies them after changing the setting. No Pi or Syncthing loopback run was performed for this task.
 - **Previous full Windows run at `8bee1ef`.** The recorded full run of `python -m unittest discover -s tests -v` discovered 178 tests. 177 passed, one POSIX-only filename test was skipped, and there were zero failures or errors. This run included the loopback test.
 - **Raspberry Pi.** An earlier Debian 12 / FFmpeg 5.1.9 run reported nine errors and one failure in 171 tests. The subsequent fixture and timing fixes passed 12 focused video tests on Windows with FFmpeg 5.1.2.
-- **Outstanding.** Observe the first unattended daily run. Retrieval routes, authentication, Android file access and cache sizes remain open.
+- **Outstanding.** Observe the first unattended daily run. Android file access and practical cache sizes await qualification. The [Task 010 network decision](SPECIFICATION.md#future-original-media-access) records the existing infrastructure and the remaining configuration choices.
 
 The [implementation plan](IMPLEMENTATION_PLAN.md) assigns the remaining work.

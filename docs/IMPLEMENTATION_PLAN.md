@@ -13,9 +13,10 @@ Develop on `develop`. Tasks 1 through 6 completed the architectural simplificati
 | 007A. Windows integration | Complete. Removed the two-peer loopback harness and verified the full remaining suite. |
 | 007C. Pi verification and final integration | Complete. The user verified the Windows-qualified candidate on Debian 12. Integrated the qualified code into `master` by fast-forward. |
 | 8. First vault import and real sync | Complete per user report. The initial unattended daily execution awaits observation. |
-| 009A. Plugin foundation | Direct lookup, diagnostic command and both URI experiments implemented. Run the [Windows and Android qualification](../plugin/README.md) before choosing a URI. |
-| 009B. Subsequent device prototypes | Test UUID link activation, opening a local original, downloading with progress and storing/reopening a file on Android. Use the results to settle plugin and filesystem integration. |
-| 10. Pi retrieval and VPS proxy | Implement authenticated read-only UUID retrieval and proxy cache hits/misses. Finalize routes and authentication. Confirm the proxy cache stays outside the vault. |
+| 009A. Plugin foundation | Direct per-object lookup and local opening implemented. |
+| 009B. Windows runtime qualification | User confirmed native URI activation, original resolution and associated viewers. |
+| 009C. Final URI and Android prototype | Importer and plugin use the native URI. Availability rendering and disposable HTTPS cache tests are ready for [Windows regression and physical Android qualification](../plugin/README.md). |
+| 10. Pi retrieval and VPS2 proxy | Reuse existing Caddy, DuckDNS, Basic Authentication and Pi connectivity for the proposed UUID route. Implement read-only retrieval and cache hits/misses. Keep the proxy cache outside the vault. |
 | 11. Plugin and Android cache | Implement local lookup, download, progress, failure/retry and SHA-256 verification. Implement and exercise device-local inventory, pinning, age/size eviction and reconciliation on caching devices. |
 | 12. End-to-end workflow | Exercise Android attachment creation, Pi import, vault convergence, Windows local opening and Android retrieval through the VPS, including a cached repeat open. |
 

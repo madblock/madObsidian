@@ -79,7 +79,7 @@ These root-anchored patterns match the named directories and all their contents.
 
 ## Obsidian plugin prototype
 
-See the [plugin guide](plugin/README.md) for the npm build, Windows installation, diagnostic command, URI test note and Android investigation.
+New large-media links use `[original](obsidian://madobsidian?id=UUID)`. The plugin shows local availability in Reading View and Live Preview. The [plugin guide](plugin/README.md) covers installation, the Windows regression and the disposable Android download, restart and playback tests.
 
 ## Engineering documentation
 

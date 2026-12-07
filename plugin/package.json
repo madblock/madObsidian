@@ -8,9 +8,11 @@
     "test": "node esbuild.config.mjs --test && node --test build/lookup.test.cjs"
   },
   "devDependencies": {
-    "obsidian": "1.1.1",
-    "typescript": "5.8.3",
+    "@codemirror/language": "6.11.3",
+    "@codemirror/view": "6.44.2",
+    "@types/node": "20.19.0",
     "esbuild": "0.25.12",
-    "@types/node": "20.19.0"
+    "obsidian": "1.1.1",
+    "typescript": "5.8.3"
   }
 }

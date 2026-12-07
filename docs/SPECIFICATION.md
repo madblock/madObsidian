@@ -27,7 +27,7 @@ Resolve a known UUID at `<objects_directory>/<uuid>/metadata.json`. The required
 | Original size | Object contents under `objects/<uuid>/` | Note reference |
 | --- | --- | --- |
 | Below threshold | `metadata.json` and `shared/<filename>` | Link or embed the shared original. |
-| At or above threshold | `metadata.json`, `originals/<filename>` and `previews/preview.webp` or `previews/preview.mp4` | Display or link the preview and link to the original by UUID. The importer currently emits `madobsidian://UUID`. |
+| At or above threshold | `metadata.json`, `originals/<filename>` and `previews/preview.webp` or `previews/preview.mp4` | Display or link the preview and append `[original](obsidian://madobsidian?id=UUID)`. |
 
 Keep the Incoming fallback and objects path, small-file threshold, image and video dimensions, WebP quality and method, video CRF and preset, watermark settings and useful FFmpeg/FFprobe executable overrides. Keep Obsidian's in-vault attachment folder precedence. WebP, MP4, H.264 and AAC are fixed. Report misconfiguration in terms of the setting the user can fix.
 
@@ -103,7 +103,9 @@ If required preview generation fails, keep or safely restore the original in Inc
 
 **VPS proxy.** Authenticate retrieval requests. Serve a cached original on a hit and fetch it from the Pi on a miss. Keep the cache outside the synchronized vault and independent of the permanent archive.
 
-**Original-media URI.** Qualify the importer's `madobsidian://UUID` and the experimental native `obsidian://madobsidian?id=UUID` on Windows and Android before selecting one format. Once selected, use only that format in the importer and plugin. Remove superseded experimental implementations, handlers and their tests. Leave previously generated Markdown links untouched.
+**Original-media URI.** The importer emits `[original](obsidian://madobsidian?id=UUID)`. The plugin registers the native action with `registerObsidianProtocolHandler`. Local availability changes the rendered label or adjacent Live Preview indicator. Existing notes retain their stored Markdown.
+
+**Task 010 network decision.** Reuse the user's VPS2 Caddy reverse proxy, DuckDNS hostname `algol64.duckdns.org`, existing HTTPS reverse-proxy connectivity to Raspberry Pi services and HTTP Basic Authentication configuration. The proposed public route is `GET /madobsidian/objects/UUID/original`. Caddy will terminate HTTPS and authenticate with separate madObsidian credentials. A small VPS2 caching proxy will serve hits and forward misses to the read-only Pi service. Android will cache the response on demand. Existing infrastructure suffices. Keep secrets out of synchronized plugin settings, source, Git and logs. Select credentials, ports, private addresses and Caddyfile details in Task 010.
 
 **Obsidian plugin.** Open a permanent local original when available, then try a local cached copy. Otherwise offer **Download original**. Display progress, failures and a retry action. Verify downloaded bytes against the object's SHA-256 before making the file available. Maintain local cache information. Permanent archive management and media conversion belong to the importer. Prototype Android link handling, local file opening, download progress and cache access before fixing the plugin design.
 
@@ -113,4 +115,4 @@ If required preview generation fails, keep or safely restore the original in Inc
 2. If still over budget, evict least recently accessed unpinned originals first. Count pinned objects toward occupancy and keep them even if their total exceeds the limit.
 3. Protect active downloads and files being opened. Eviction only removes cache copies. Prefer cleanup on startup or successful download.
 
-Authentication details, network routes, concrete per-device size limits and Android implementation depend on later design and prototype results. Markdown-level pinning is outside scope.
+Concrete per-device size limits and Android implementation depend on qualification results. Markdown-level pinning is outside scope.

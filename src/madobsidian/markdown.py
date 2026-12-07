@@ -6,6 +6,10 @@ import re
 from urllib.parse import quote, unquote
 
 
+def original_link(identifier: str) -> str:
+    return f"[original](obsidian://madobsidian?id={identifier})"
+
+
 @dataclass(frozen=True)
 class Reference:
     start: int

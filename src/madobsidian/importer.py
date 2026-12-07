@@ -19,7 +19,7 @@ from madobsidian.archive import _validate_expected_preview, _validate_metadata
 from madobsidian.config import AppConfig, DEFAULT_CONFIG, ToolsConfig, resolve_incoming, resolve_vault_directory
 from madobsidian.exclusions import ExclusionsError, exclusion_path, load_exclusions, record_exclusion
 from madobsidian.filenames import filename_problem, portable_candidates, storage_name
-from madobsidian.markdown import references
+from madobsidian.markdown import original_link, references
 from madobsidian.synchronization import artifact_target, check_siblings, sibling_artifact, sync_artifact
 from madobsidian.locking import vault_import_lock
 from madobsidian.previews import REGISTERED_IMAGE_EXTENSIONS, generate_preview
@@ -283,7 +283,7 @@ def _markdown_plan(
             old_link = match.raw
             new_link = match.render(replacement, note_path)
             if is_large:
-                new_link += f"\n\n[original](madobsidian://{identifier})"
+                new_link += "\n\n" + original_link(identifier)
             new_link = new_link.replace("\n", newline)
             counts[(old_link, new_link)] = counts.get((old_link, new_link), 0) + 1
         if counts:
@@ -435,7 +435,7 @@ def _validate_transaction(data: dict[str, object], vault: Path, object_dir: Path
             target_path /= f"previews/{preview}" if large else original_path
             replacement = link.render(target_path.as_posix(), note_rel)
             if large:
-                replacement += f"\n\n[original](madobsidian://{data['id']})"
+                replacement += "\n\n" + original_link(data["id"])
             if edit["new"].replace("\r\n", "\n") != replacement:
                 raise ImportError("Transaction edit destination does not match its archive object")
 

@@ -1,4 +1,8 @@
+import type { DataAdapter } from "obsidian";
+
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+export const originalUriPrefix = "obsidian://madobsidian?id=";
+export const cacheRoot = ".madobsidian-cache";
 
 export function parseUuid(input: string): string {
     const id = input.trim().toLowerCase();
@@ -6,12 +10,13 @@ export function parseUuid(input: string): string {
     return id;
 }
 
-export function parseOriginalUri(uri: string): string | null {
-    const match = /^(?:madobsidian:\/\/|obsidian:\/\/madobsidian\?id=)([0-9a-f-]+)$/i.exec(uri);
-    return match && uuidPattern.test(match[1]) ? match[1].toLowerCase() : null;
+export function linkedId(href: string): string | null {
+    if (!href.startsWith(originalUriPrefix)) return null;
+    const id = href.slice(originalUriPrefix.length);
+    return uuidPattern.test(id) ? id.toLowerCase() : null;
 }
 
-export function originalPath(raw: string, id: string): string {
+export function originalMetadata(raw: string, id: string) {
     let data;
     try {
         data = JSON.parse(raw);
@@ -27,5 +32,27 @@ export function originalPath(raw: string, id: string): string {
     if (data.original_path !== `shared/${name}` && data.original_path !== `originals/${name}`) {
         throw new Error("Invalid original_path in metadata.");
     }
-    return data.original_path;
+    if (!Number.isSafeInteger(data.size_bytes) || data.size_bytes < 0 ||
+        typeof data.sha256 !== "string" || !/^[a-f0-9]{64}$/i.test(data.sha256)) {
+        throw new Error("Invalid size_bytes or sha256 in metadata.");
+    }
+    return {
+        permanentPath: `objects/${id}/${data.original_path}`,
+        cachePath: `${cacheRoot}/${id}/${name}`,
+        size: data.size_bytes as number,
+        sha256: data.sha256.toLowerCase() as string,
+    };
 }
+
+export async function locateOriginal(adapter: Pick<DataAdapter, "stat" | "read">, request: string) {
+    const id = parseUuid(request);
+    const path = `objects/${id}/metadata.json`;
+    if ((await adapter.stat(path))?.type !== "file") throw new Error(`Missing metadata for ${id}.`);
+    const object = originalMetadata(await adapter.read(path), id);
+    for (const localPath of [object.permanentPath, object.cachePath]) {
+        if ((await adapter.stat(localPath))?.type === "file") return { ...object, id, localPath };
+    }
+    return { ...object, id, localPath: null };
+}
+
+export type LocatedOriginal = Awaited<ReturnType<typeof locateOriginal>>;

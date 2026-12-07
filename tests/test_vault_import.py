@@ -73,7 +73,7 @@ class VaultImportTests(unittest.TestCase):
             result = import_vault(self.vault)[0]
         value = note.read_text(encoding="utf-8")
         self.assertIn(f"objects/{result['id']}/previews/preview.mp4|clip", value)
-        self.assertIn(f"madobsidian://{result['id']}", value)
+        self.assertIn(f"[original](obsidian://madobsidian?id={result['id']})", value)
         self.assertEqual((self.vault / result["target"]).stat().st_size, 256_000)
 
     def test_dry_run_is_read_only_and_reports_note(self):
@@ -388,14 +388,16 @@ class VaultImportTests(unittest.TestCase):
             failed = import_vault(self.vault, config=config)
         self.assertEqual(len(failed.failures), 1)
         first_text = note.read_text(encoding="utf-8")
-        self.assertEqual(first_text.count("madobsidian://"), 1)
+        journal, = (self.vault / "objects").glob("*/transaction.json")
+        self.assertEqual(first_text.count(f"[original](obsidian://madobsidian?id={journal.parent.name})"), 1)
         self.assertFalse(source.exists())
         self.assertEqual(len(list((self.vault / "objects").glob("*/originals/after-notes.jpg"))), 1)
         import_vault(self.vault)
         self.assertFalse(source.exists())
         final_text = note.read_text(encoding="utf-8")
         self.assertEqual(final_text.count("objects/"), 1)
-        self.assertEqual(final_text.count("madobsidian://"), 1)
+        self.assertEqual(final_text, first_text)
+        self.assertFalse(journal.exists())
 
     def _leave_pending_import(self, filename="pending.jpg"):
         source = self.vault / "Incoming" / filename
