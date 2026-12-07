@@ -18,18 +18,27 @@ class OriginalLinkWidget extends WidgetType {
     eq(other: OriginalLinkWidget) { return this.id === other.id && this.availability === other.availability; }
 
     toDOM(view: EditorView) {
-        const link = view.dom.ownerDocument.createElement("a");
+        const doc = view.dom.ownerDocument;
+        // The editor treats a non-editable widget as opaque. An external-link
+        // anchor used as the widget root also opts into editor-token clicks.
+        const widget = doc.createElement("span");
+        widget.contentEditable = "false";
+        const link = widget.appendChild(doc.createElement("a"));
         link.href = originalUriPrefix + this.id;
         link.className = "external-link";
         // Keep the editor selection still until the anchor receives its click.
-        link.addEventListener("mousedown", event => {
+        widget.onmousedown = event => {
             if (event.button === 0) event.preventDefault();
-        });
-        unsubscribe.set(link, watchLabel(link, this.id, this.availability));
-        return link;
+        };
+        unsubscribe.set(widget, watchLabel(link, this.id, this.availability));
+        return widget;
     }
 
-    destroy(dom: HTMLElement) { unsubscribe.get(dom)?.(); }
+    destroy(dom: HTMLElement) {
+        dom.onmousedown = null;
+        unsubscribe.get(dom)?.();
+        unsubscribe.delete(dom);
+    }
 }
 
 // Obsidian supplies the document context (including code blocks and comments).
@@ -59,7 +68,8 @@ export function linkDecorations(view: Pick<EditorView, "state" | "visibleRanges"
                 const to = line.from + node.to;
                 if (state.selection.ranges.some(selection => selection.from <= to && selection.to >= from)) return false;
                 const widget = new OriginalLinkWidget(id, availability);
-                widgets.push(Decoration.replace({ widget, inclusiveStart: true }).range(from, to));
+                // Include Obsidian's zero-width external-link icon at the closing parenthesis.
+                widgets.push(Decoration.replace({ widget, inclusive: true }).range(from, to));
                 return false;
             } });
         }

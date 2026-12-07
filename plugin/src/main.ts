@@ -90,10 +90,18 @@ export default class ArchivePlugin extends Plugin {
                 callback: () => new ObjectPrompt(this.app, operation, (id, url) => void this.cacheTest(operation, id, url)).open() });
         }
         this.registerObsidianProtocolHandler("madobsidian", params => this.openOriginal(params.id ?? ""));
+        const readingLabels = new Map<HTMLAnchorElement, ReadingLabel>();
+        this.register(() => {
+            for (const label of readingLabels.values()) label.unload();
+        });
         this.registerMarkdownPostProcessor((element, context) => {
             for (const link of element.querySelectorAll<HTMLAnchorElement>(`a[href^="${originalUriPrefix}"]`)) {
                 const id = linkedId(link.getAttribute("href") ?? "");
-                if (id) context.addChild(new ReadingLabel(link, id, availability));
+                if (!id || readingLabels.has(link)) continue;
+                const label = new ReadingLabel(link, id, availability);
+                readingLabels.set(link, label);
+                label.register(() => readingLabels.delete(link));
+                context.addChild(label);
             }
         });
         this.registerEditorExtension(liveLinks(availability, editorLivePreviewField));
