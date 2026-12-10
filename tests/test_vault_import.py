@@ -103,7 +103,7 @@ class VaultImportTests(unittest.TestCase):
         copy = self.vault / "note.sync-conflict-peer.md"
         copy.write_text("[[both.jpg]] [[only.jpg]]")
         for relative in (".stversions/old.md", ".obsidian/plugin.md", ".stfolder/internal.md",
-                         "Incoming/attachment.md", "objects/old/archive.md",
+                         "Incoming/attachment.md", "objects/old/archive.md", ".madobsidian-cache/id/cache.md",
                          ".obsidian/workspace.sync-conflict-peer.json", "Folder/~syncthing~other.tmp",
                          "objects/old/metadata.sync-conflict-peer.json"):
             path = self.vault / relative

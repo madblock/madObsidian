@@ -16,6 +16,11 @@ export function linkedId(href: string): string | null {
     return uuidPattern.test(id) ? id.toLowerCase() : null;
 }
 
+export function validLeaf(name: unknown): name is string {
+    return typeof name === "string" && name.length > 0 && !/[<>:"/\\|?*\x00-\x1f]|[. ]$/u.test(name)
+        && !/^(con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[1-9¹²³]) *([.]|$)/i.test(name);
+}
+
 export function originalMetadata(raw: string, id: string) {
     let data;
     try {
@@ -25,8 +30,7 @@ export function originalMetadata(raw: string, id: string) {
     }
     if (!data || data.id !== id) throw new Error("Metadata ID does not match the requested object.");
     const name = data.original_filename;
-    if (typeof name !== "string" || !name || /[<>:"/\\|?*\x00-\x1f]|[. ]$/u.test(name)
-        || /^(con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[1-9¹²³]) *([.]|$)/i.test(name)) {
+    if (!validLeaf(name)) {
         throw new Error("Invalid original_filename in metadata.");
     }
     if (data.original_path !== `shared/${name}` && data.original_path !== `originals/${name}`) {
@@ -37,6 +41,7 @@ export function originalMetadata(raw: string, id: string) {
         throw new Error("Invalid size_bytes or sha256 in metadata.");
     }
     return {
+        name,
         permanentPath: `objects/${id}/${data.original_path}`,
         cachePath: `${cacheRoot}/${id}/${name}`,
         size: data.size_bytes as number,
@@ -50,7 +55,10 @@ export async function locateOriginal(adapter: Pick<DataAdapter, "stat" | "read">
     if ((await adapter.stat(path))?.type !== "file") throw new Error(`Missing metadata for ${id}.`);
     const object = originalMetadata(await adapter.read(path), id);
     for (const localPath of [object.permanentPath, object.cachePath]) {
-        if ((await adapter.stat(localPath))?.type === "file") return { ...object, id, localPath };
+        const stat = await adapter.stat(localPath);
+        if (stat?.type === "file" && (localPath === object.permanentPath || stat.size === object.size)) {
+            return { ...object, id, localPath };
+        }
     }
     return { ...object, id, localPath: null };
 }

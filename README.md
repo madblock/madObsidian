@@ -55,7 +55,7 @@ Image previews use WebP. Video previews use H.264 in MP4 with AAC when audio is 
 
 For each executable, the corresponding `MADOBSIDIAN_FFMPEG` or `MADOBSIDIAN_FFPROBE` environment variable takes precedence over the INI setting. The default uses `PATH`. Relative executable paths in the INI resolve from its directory. The watermark uses bundled DejaVu Sans by default. [Font license](src/madobsidian/assets/DEJAVU-LICENSE.txt)
 
-Import and dry-run read active references in ordinary Markdown notes and Syncthing conflict notes alike. Discovery skips the resolved Incoming and objects directories, unpublished stages, symlinks, and directories named .obsidian, .stversions, .stfolder, .sttrash or .git. Incoming is reserved for media. Recognizable conflict copies and unfinished transfers defer the affected media until a later run. A conflict in shared exclusions or an unresolved transaction input requires attention. Unrelated archive and workspace conflicts allow import to proceed.
+Import and dry-run read active references in ordinary Markdown notes and Syncthing conflict notes alike. Discovery skips the resolved Incoming and objects directories, unpublished stages, symlinks, the vault-root .madobsidian-cache, and directories named .obsidian, .stversions, .stfolder, .sttrash or .git. Incoming is reserved for media. Recognizable conflict copies and unfinished transfers defer the affected media until a later run. A conflict in shared exclusions or an unresolved transaction input requires attention. Unrelated archive and workspace conflicts allow import to proceed.
 
 ## Deployment on the four devices
 
@@ -63,11 +63,12 @@ Run imports on one device at a time. The Pi is the primary importer and Windows 
 
 Include every permanent original under `objects/<uuid>/shared/` and `objects/<uuid>/originals/` in Restic vault backups regardless of media age. Annual repository retention controls the available snapshot history. Permanent originals continue into each new year's backups. Only redundant downloaded media under the device-local `.madobsidian-cache/` may be excluded as cache copies.
 
-All four devices need notes, **Incoming and its contents**, object metadata, previews, small originals and the shared exclusions file. Android can therefore attach new photos and videos for the Pi to import. Keep large archived originals permanently on Windows and the Pi. VPS2 is the synchronization intermediary. Future caches on VPS2 and Android must stay outside the synchronized data.
+All four devices need notes, **Incoming and its contents**, object metadata, previews, small originals and the shared exclusions file. Android can therefore attach new photos and videos for the Pi to import. Keep large archived originals permanently on Windows and the Pi. VPS2 is the synchronization intermediary. Each plugin device keeps its own download cache.
 
-These example local `.stignore` patterns assume the default vault layout. On **all four devices**, exclude unpublished staging with this pattern.
+These example local `.stignore` patterns assume the default vault layout. On **all four devices**, exclude the local cache and unpublished staging with these patterns.
 
 ```text
+/.madobsidian-cache
 /objects/.incomplete-*
 ```
 
@@ -81,7 +82,7 @@ These root-anchored patterns match the named directories and all their contents.
 
 ## Windows production plugin
 
-New large-media links use `[original](obsidian://madobsidian?id=UUID)`. The plugin shows local availability in Reading View and Live Preview. The [plugin guide](plugin/README.md) covers installation, the Windows regression and the disposable Android download, restart and playback tests.
+New large-media links use `[original](obsidian://madobsidian?id=UUID)`. The plugin shows local availability in Reading View and Live Preview. Release 0.4.0 local behavior is user-accepted on Windows and Android. The develop candidate adds private WebDAV retrieval and a device-local cache. See the [qualification guide](plugin/README.md) and [operational changes](docs/WEBDAV.md).
 
 ## Engineering documentation
 

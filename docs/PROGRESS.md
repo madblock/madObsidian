@@ -1,6 +1,6 @@
 # Project progress
 
-The production release is `0.4.0` for the CLI and Windows plugin. The [Pi update](PI_UPDATE_0.4.0.md) awaits user execution. Task 008 production deployment and the first production import are complete. The user supplied the following operational evidence. Confirmation of the first unattended daily run is outstanding.
+The production release is `0.4.0` for the CLI and Windows plugin. The user confirmed the [Pi update](PI_UPDATE_0.4.0.md). Task 008 production deployment and the first production import are complete. The user supplied the following operational evidence. The unattended backup succeeded. Confirmation of a complete unattended backup and import is outstanding.
 
 ## Task 008 deployment
 
@@ -23,9 +23,16 @@ The production release is `0.4.0` for the CLI and Windows plugin. The [Pi update
 - **009C.2 investigation and correction.** The installed Obsidian 1.15.1 renderer places an editor icon at the closing parenthesis. Both its external-anchor handler and its Markdown token handler could dispatch clicks on the previous Live Preview widget. The widget now covers the closing boundary and places its native anchor inside a non-editable span. Reading View continues to use the existing anchor, with one label subscription per mounted element. The plugin registers the protocol callback once per load.
 - **009C.2 automated on Windows.** The strict TypeScript build and 12 plugin tests passed. A standalone CodeMirror/Edge regression modeling the two host click routes reproduced two icons and two dispatches with `33866a1`. The correction yielded one of each for click and Ctrl+click, including after extension removal and remount. A separate built-plugin check with a simulated Obsidian host and viewer exercised 16 Reading View interactions across repeated processing, reopening and reloading. Each available-file activation produced one notice and one viewer request. Each missing-file activation produced one notice and zero viewer requests.
 - **009E Windows runtime acceptance, user-reported.** After 009C.2 the user accepted native URI activation, local availability detection and the Open original / Download original labels. Each link has one external-link icon. Opening a local original produces a short notification and launches its associated Windows application once per activation.
-- **0.4.0 release scope.** Import, dry-run planning and transaction recovery share the native `[original](obsidian://madobsidian?id=UUID)` format. A missing original gives the retrieval-pending notice. Physical Android qualification, the Pi retrieval service and the VPS2 caching proxy remain outstanding. Download and cache verification are manually invoked experimental diagnostics for disposable fixtures.
+- **0.4.0 release scope.** Import, dry-run planning and transaction recovery share the native `[original](obsidian://madobsidian?id=UUID)` format. A missing original gives the retrieval-pending notice. At release time physical Android qualification and remote retrieval were outstanding. Download and cache verification are manually invoked experimental diagnostics for disposable fixtures.
 
 - **009E release regression on Windows.** Full Python discovery ran 158 tests in 218.662 seconds with 157 passes and one POSIX-only skip. The editable package and CLI reported 0.4.0. Strict TypeScript checking, bundling and all 12 plugin tests passed, including the Edge activation regression. A disposable large-image dry-run and an interrupted publication followed by recovery both produced the exact native link for their respective UUIDs.
+
+## Task 010 development
+
+- **User-reported acceptance of 0.4.0.** The released importer and plugin workflow works on Windows and Android. The Pi application is at 0.4.0. The unattended Restic backup succeeded. Missing shell line continuations prevented `daily.sh` from invoking the importer correctly. The user corrected the script and started a manual run. Its outcome and a subsequent unattended import have not been reported. SSH administration now uses `remoteadmin`; the application, backups and cron jobs run as `pi`.
+- **Qualification candidate.** Private HTTPS WebDAV through existing Caddy and rclone, cancellable streaming GET, size-checked publication and device-local LRU inventory. Windows and physical Android runtime results for Task 010 are pending. [Qualification steps](../plugin/README.md) · [Operator setup](WEBDAV.md)
+
+- **Automated verification on Windows.** The strict TypeScript build and all 18 plugin tests passed, including mocked WebDAV transfers, partial-write and rename failures, cache recovery, LRU and the Edge single-activation regression. All 43 vault-import tests passed with the root cache excluded from Markdown discovery. These runs used disposable fixtures.
 
 ## Verification and open issues
 
@@ -46,6 +53,6 @@ The production release is `0.4.0` for the CLI and Windows plugin. The [Pi update
 - **Task 002 on Windows.** Focused archive, configuration and CLI tests passed (53). Importer, vault, locking, platform and transaction tests passed (63 passed, one POSIX-only skip). The preview, media eligibility and watermark tests passed (27), including real WebP and FFmpeg/FFprobe runs for video duration, VFR and delayed audio. The threshold regression imports into both storage classes and verifies them after changing the setting. No Pi or Syncthing loopback run was performed for this task.
 - **Previous full Windows run at `8bee1ef`.** The recorded full run of `python -m unittest discover -s tests -v` discovered 178 tests. 177 passed, one POSIX-only filename test was skipped, and there were zero failures or errors. This run included the loopback test.
 - **Raspberry Pi.** An earlier Debian 12 / FFmpeg 5.1.9 run reported nine errors and one failure in 171 tests. The subsequent fixture and timing fixes passed 12 focused video tests on Windows with FFmpeg 5.1.2.
-- **Outstanding.** Observe the first unattended daily run. Android file access and practical cache sizes await qualification. The [Task 010 network decision](SPECIFICATION.md#future-original-media-access) records the existing infrastructure and the remaining configuration choices.
+- **Outstanding.** Observe a complete unattended backup and import. Qualify Task 010 downloads, cancellation, cache persistence and Android playback on real devices.
 
 The [implementation plan](IMPLEMENTATION_PLAN.md) assigns the remaining work.

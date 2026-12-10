@@ -18,8 +18,8 @@ These are outcomes for the approved design. Apply each to the task that delivers
 
 ## Deployment and future retrieval
 
-- On the real devices, an Android attachment in Incoming reaches the importer. Notes, metadata, previews, small originals and exclusions converge on all four. Large archived originals converge on Windows and Pi. Staging, caches, cache inventories, logs, locks and machine settings stay local.
-- Once retrieval exists, an authenticated UUID request can read a permanent original. Path-based reads and client modifications are unavailable. A proxy cache hit serves locally. The plugin opens permanent or cached copies and offers download, progress, failure reporting and retry for a missing original. It detects a checksum mismatch before exposing a download as complete.
-- Exercise expiration while below capacity and least-recently-accessed eviction above capacity. Pinned objects count toward occupancy and survive eviction, including when pins alone exceed the limit. Active files and permanent originals survive cleanup. Local inventory and cached files can be reconciled.
+- On the real devices, an Android attachment in Incoming reaches the importer. Notes, metadata, previews, small originals and exclusions converge on all four. Large archived originals converge on Windows and Pi. Staging, caches, indexes, logs, locks and machine configuration stay local. Plugin settings including WebDAV credentials synchronize.
+- A private WebDAV client can read notes, Incoming and archived objects. The shared-library credentials cannot access them. WebDAV excludes operational directories and rejects writes. One link activation opens the permanent original, then a completed cache hit, or downloads the recorded path. Verify actual progress, cancellation, byte counts and automatic opening on devices.
+- Exercise least-recently-used eviction on publication, one oversized original, individual removal, confirmed clear and restart with a damaged index. Active files and permanent originals survive cleanup.
 
 Use focused behavior tests during development and full suites at integration milestones. Representative recovery cases and actual device synchronization provide the required evidence. Investigate nondeterministic failures and record platform gaps.

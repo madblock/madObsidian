@@ -1,15 +1,15 @@
 # madObsidian specification
 
-This document defines the approved target for one trusted user with one vault. The CLI imports referenced media, produces previews and verifies UUID objects directly. The plugin provides qualified Windows local access. Retrieval services are pending. Consult the [progress record](PROGRESS.md) for implementation status and the [README](../README.md) for commands supported today.
+This document defines the approved target for one trusted user with one vault. The CLI imports referenced media, produces previews and verifies UUID objects directly. The user reports successful released plugin operation on Windows and Android. The WebDAV candidate awaits user qualification. Consult the [progress record](PROGRESS.md) for implementation status and the [README](../README.md) for commands supported today.
 
 ## Operating model
 
 | Device | Vault and media responsibilities |
 | --- | --- |
-| Raspberry Pi | Primary importer, permanent full-resolution archive and future authenticated retrieval service. Run a daily workflow at 04:00 Europe/Moscow, importing after a successful Restic vault backup. |
+| Raspberry Pi | Primary importer, permanent full-resolution archive and private read-only rclone WebDAV export. Run a daily workflow at 04:00 Europe/Moscow, importing after a successful Restic vault backup. |
 | Windows PC | Obsidian client, permanent full-resolution archive, occasional manual imports and associated-viewer opening through the plugin. |
-| VPS2 | Syncthing intermediary and future authenticated caching proxy. Large archived originals are retained only as cache entries. |
-| Android | Obsidian client that creates notes and attaches images and videos in Incoming. Future plugin and device-local cache provide on-demand access to large originals. |
+| VPS2 | Syncthing intermediary and Caddy HTTPS reverse proxy to the Pi. |
+| Android | Obsidian client that creates notes and attaches images and videos in Incoming. WebDAV and the device-local cache provide on-demand access to large originals. |
 
 Only one device imports at a time. Let synchronization converge before switching importers. Protect original bytes against ordinary failures. Derived data can be regenerated. Design formats for an empty archive without backward compatibility or migrations. This assumption grants no permission to modify existing data.
 
@@ -99,22 +99,10 @@ If required preview generation fails, keep or safely restore the original in Inc
 - With video watermarking enabled, one source video frame scan supplies presentation intervals for VFR detection and the frame count for average FPS. If the stream lacks a duration, the same timestamps supply it. The scan retains its one-million-frame limit. Disabling the watermark skips the frame scan. Stream metadata still supplies the encoder time base, display rotation, dimensions and audio sample rate.
 - Development tests compare source and output frame timing, duration and A/V offsets. Read-only `verify` on permanent archive hosts checks UUID layout, metadata, original size and SHA-256, required preview readability and incomplete transactions. It opens each required WebP once and uses MP4 stream inspection. Frame-by-frame playback integrity and exact timeline equivalence are outside its scope.
 
-## Future original-media access
+## Original-media access
 
-**Raspberry Pi service.** Provide a small authenticated, read-only HTTP API that accepts a UUID, resolves the object via its metadata and serves its permanent original. Clients cannot supply filesystem paths or modify or delete objects. Prefer a purpose-built API. Consider WebDAV only if it concretely simplifies this use case. A database, multiple accounts and an administrative web UI are outside scope. Add range requests or resume support only for a demonstrated need.
+The importer emits `[original](obsidian://madobsidian?id=UUID)`. Reading View and Live Preview show one native action for the UUID. Device availability changes only the rendered caption.
 
-**VPS proxy.** Authenticate retrieval requests. Serve a cached original on a hit and fetch it from the Pi on a miss. Keep the cache outside the synchronized vault and independent of the permanent archive.
+The client reads authoritative local metadata and checks the permanent path, then the device cache. On a miss it uses an authenticated HTTPS GET of the encoded archive path. The private read-only rclone export includes the whole vault for emergency note access, subject to the operational exclusions. Caddy forwards the private route through the existing tunnel. Credentials are separate from the shared library and stored in synchronized plugin settings by user choice. [Operator instructions](WEBDAV.md)
 
-**Original-media URI.** The importer emits `[original](obsidian://madobsidian?id=UUID)`. The plugin registers the native action with `registerObsidianProtocolHandler`. Reading View and Live Preview show a single actionable label for the URI regardless of its stored caption. The label reflects availability on the device. Source editing preserves the underlying Markdown.
-
-**Task 010 network decision.** Reuse the user's VPS2 Caddy reverse proxy, DuckDNS hostname `algol64.duckdns.org`, existing HTTPS reverse-proxy connectivity to Raspberry Pi services and HTTP Basic Authentication configuration. The proposed public route is `GET /madobsidian/objects/UUID/original`. Caddy will terminate HTTPS and authenticate with separate madObsidian credentials. A small VPS2 caching proxy will serve hits and forward misses to the read-only Pi service. Android will cache the response on demand. Existing infrastructure suffices. Keep secrets out of synchronized plugin settings, source, Git and logs. Select credentials, ports, private addresses and Caddyfile details in Task 010.
-
-**Obsidian plugin.** Open a permanent local original when available, then try a local cached copy. Otherwise offer **Download original**. Display progress, failures and a retry action. Verify downloaded bytes against the object's SHA-256 before making the file available. Maintain local cache information. Permanent archive management and media conversion belong to the importer. Prototype Android link handling, local file opening, download progress and cache access before fixing the plugin design.
-
-**Cache inventory and eviction.** On each caching device, keep a local `cached-objects.json` keyed by UUID. Each entry records size in bytes, last access in UTC ISO 8601 and a Boolean pinned flag. Update access time when serving or opening an object. Reconcile missing files and stale inventory with the local cache contents. The inventory describes only that device's disposable copies.
-
-1. Give each device its own configurable size limit. Evict expired unpinned originals even when under budget. The default maximum unpinned age is 12 months from last access.
-2. If still over budget, evict least recently accessed unpinned originals first. Count pinned objects toward occupancy and keep them even if their total exceeds the limit.
-3. Protect active downloads and files being opened. Eviction only removes cache copies. Prefer cleanup on startup or successful download.
-
-Concrete per-device size limits and Android implementation depend on qualification results. Markdown-level pinning is outside scope.
+Compare the received byte count and staged file size with metadata before renaming a download into place. Archive verification retains its SHA-256 check. Publish completed copies under `.madobsidian-cache/UUID/original-filename`. A device-local JSON index retains access times. Use file sizes from the local cache, default capacity 5 decimal GB, and evict least-recently-used inactive copies on publication. An oversized original may occupy the cache by itself. Protect active transfers and opens. [Client behavior and qualification](../plugin/README.md)

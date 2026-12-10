@@ -6,7 +6,7 @@ import { defineLanguageFacet, Language } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { parser } from "@lezer/markdown";
 import { linkedId, locateOriginal, originalMetadata, parseUuid } from "../src/lookup";
-import { downloadTestFile, testEndpoint, verifyBytes } from "../src/cache-test";
+import "./retrieval";
 import { Availability } from "../src/availability";
 import { linkDecorations } from "../src/render";
 
@@ -54,30 +54,22 @@ test("rejects escaping, absolute, mismatched and nonportable paths", () => {
 const metadataPath = `objects/${id}/metadata.json`;
 const recorded = metadata("originals/" + name);
 const paths = originalMetadata(recorded, id);
-const bytes = new TextEncoder().encode("abc").buffer;
 
 function fixture() {
     const files = new Map<string, number>([[metadataPath, recorded.length]]);
-    const dirs = new Set<string>();
     const adapter = {
         read: async () => recorded,
         stat: async (path: string) => files.has(path) ?
             { type: "file" as const, size: files.get(path)!, ctime: 0, mtime: 0 } : null,
-        exists: async (path: string) => dirs.has(path) || files.has(path),
-        mkdir: async (path: string) => { dirs.add(path); },
-        writeBinary: async (path: string, data: ArrayBuffer) => { files.set(path, data.byteLength); },
-        remove: async (path: string) => { files.delete(path); },
-        rename: async (from: string, to: string) => {
-            files.set(to, files.get(from)!);
-            files.delete(from);
-        },
     };
-    return { adapter, files, dirs };
+    return { adapter, files };
 }
 
 test("lookup prefers permanent, then cache, requires authoritative metadata", async () => {
     const { adapter, files } = fixture();
     const lookup = () => locateOriginal(adapter, id);
+    assert.equal((await lookup()).localPath, null);
+    files.set(paths.cachePath, 2);
     assert.equal((await lookup()).localPath, null);
     files.set(paths.cachePath, 3);
     assert.equal((await lookup()).localPath, paths.cachePath);
@@ -207,40 +199,4 @@ test("refocus after external deletion supersedes an older in-flight available re
     await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(labels, ["Download original"]);
     stop();
-});
-
-const endpoint = "https://example.invalid/fixture";
-const good = async () => ({ status: 200, arrayBuffer: bytes });
-
-test("explicit HTTPS fixture is verified, staged and published to the hidden cache", async () => {
-    const { adapter, files, dirs } = fixture();
-    const object = await locateOriginal(adapter, id);
-    await downloadTestFile(adapter, object, endpoint, async url => {
-        assert.equal(url, endpoint);
-        return good();
-    });
-    assert.ok(dirs.has(".madobsidian-cache"));
-    assert.ok(dirs.has(`.madobsidian-cache/${id}`));
-    assert.deepEqual([...files.keys()], [metadataPath, paths.cachePath]);
-    assert.equal((await locateOriginal(adapter, id)).localPath, paths.cachePath);
-    await assert.rejects(downloadTestFile(adapter, await locateOriginal(adapter, id), endpoint, good), /local original/);
-    for (const url of ["http://example.invalid", "relative", "https://user:pass@example.invalid"]) {
-        assert.throws(() => testEndpoint(url));
-    }
-});
-
-test("wrong response, bytes or partial write never publish an original", async () => {
-    const { adapter, files } = fixture();
-    const object = await locateOriginal(adapter, id);
-    await assert.rejects(downloadTestFile(adapter, object, endpoint,
-        async () => ({ status: 404, arrayBuffer: bytes })), /404/);
-    await assert.rejects(verifyBytes(new ArrayBuffer(1), object), /Byte count/);
-    await assert.rejects(downloadTestFile(adapter, object, endpoint,
-        async () => ({ status: 200, arrayBuffer: new ArrayBuffer(3) })), /SHA-256/);
-    adapter.writeBinary = async path => {
-        files.set(path, 1);
-        throw new Error("disk full");
-    };
-    await assert.rejects(downloadTestFile(adapter, object, endpoint, good), /disk full/);
-    assert.deepEqual([...files.keys()], [metadataPath]);
 });

@@ -1,10 +1,10 @@
-import { App, editorLivePreviewField, FileSystemAdapter, MarkdownRenderChild, Modal, Notice, Platform, Plugin, requestUrl, Setting, TAbstractFile, TFile } from "obsidian";
+import { App, editorLivePreviewField, FileSystemAdapter, MarkdownRenderChild, Modal, Notice, Platform, Plugin, Setting, TAbstractFile, TFile } from "obsidian";
 import { Availability } from "./availability";
-import { downloadTestFile, verifyBytes } from "./cache-test";
-import { linkedId, locateOriginal, originalUriPrefix } from "./lookup";
+import { Cache } from "./cache";
+import { ArchiveSettings, TransferDialog } from "./settings";
+import { defaults, download } from "./webdav";
+import { linkedId, originalUriPrefix } from "./lookup";
 import { liveLinks, watchLabel } from "./render";
-
-type Operation = "Open original" | "Download test file" | "Verify cached test file";
 
 class ReadingLabel extends MarkdownRenderChild {
     constructor(private link: HTMLAnchorElement, private id: string, private availability: Availability) {
@@ -19,23 +19,15 @@ class ReadingLabel extends MarkdownRenderChild {
 }
 
 class ObjectPrompt extends Modal {
-    constructor(app: App, private operation: Operation, private submit: (id: string, url: string) => void) {
+    constructor(app: App, private submit: (id: string) => void) {
         super(app);
     }
 
     onOpen() {
-        this.titleEl.setText(this.operation);
+        this.titleEl.setText("Open original");
         const uuid = this.contentEl.createEl("input", { type: "text", attr: { "aria-label": "Object UUID", placeholder: "Object UUID" } });
-        const endpoint = this.operation === "Download test file" ? this.contentEl.createEl("input", {
-            type: "url", attr: { "aria-label": "Disposable HTTPS endpoint", placeholder: "Disposable HTTPS endpoint" },
-        }) : null;
-        const submit = () => {
-            const id = uuid.value;
-            const url = endpoint?.value ?? "";
-            this.close();
-            this.submit(id, url);
-        };
-        new Setting(this.contentEl).addButton(button => button.setButtonText(this.operation).onClick(submit));
+        const submit = () => { this.close(); this.submit(uuid.value); };
+        new Setting(this.contentEl).addButton(button => button.setButtonText("Open original").onClick(submit));
         this.contentEl.onkeydown = event => {
             if (event.key === "Enter" && event.target instanceof HTMLInputElement) submit();
         };
@@ -49,7 +41,7 @@ const imageExtension = /\.(?:png|jpe?g|gif|webp|bmp|tiff?|avif)$/i;
 const videoExtension = /\.(?:mp4|mov|mkv|avi|webm|m4v)$/i;
 
 class CachedMedia extends Modal {
-    constructor(app: App, private path: string) { super(app); }
+    constructor(app: App, private path: string, private done: () => void) { super(app); }
 
     onOpen() {
         this.titleEl.setText(this.path.split("/").pop()!);
@@ -73,22 +65,47 @@ class CachedMedia extends Modal {
             video.load();
         }
         this.contentEl.empty();
+        this.done();
     }
 }
 
 export default class ArchivePlugin extends Plugin {
     private availability!: Availability;
-    private testing = false;
+    private cache!: Cache;
+    private prefs = { ...defaults };
+    private settings!: ArchiveSettings;
 
-    onload() {
+    async onload() {
         const { vault } = this.app;
+        Object.assign(this.prefs, await this.loadData());
+        if (!Number.isFinite(this.prefs.capacityGB) || this.prefs.capacityGB <= 0) this.prefs.capacityGB = defaults.capacityGB;
         const availability = this.availability = new Availability(vault.adapter);
+        const adapter = vault.adapter;
+        // Reject linked cache ancestors on desktop before any cache write or removal.
+        const safe = async (path: string) => {
+            if (!(Platform.isDesktopApp && adapter instanceof FileSystemAdapter)) return;
+            const { lstat }: typeof import("fs/promises") = require("fs/promises");
+            let prefix = "";
+            for (const part of path.split("/")) {
+                prefix = prefix ? prefix + "/" + part : part;
+                try {
+                    const stat = await lstat(adapter.getFullPath(prefix));
+                    if (stat.isSymbolicLink() || (stat.isFile() && stat.nlink > 1)) throw new Error("Linked cache paths are unsupported.");
+                } catch (error) {
+                    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+                    throw error;
+                }
+            }
+        };
+        this.cache = new Cache(adapter, id => {
+            availability.refresh(id);
+            void this.settings.refresh();
+        }, safe);
+        this.register(() => this.cache.cancelAll());
+        this.settings = new ArchiveSettings(this.app, this, this.prefs, this.cache);
+        this.addSettingTab(this.settings);
         this.addCommand({ id: "open-original", name: "Open original by UUID",
-            callback: () => new ObjectPrompt(this.app, "Open original", id => void this.openOriginal(id)).open() });
-        for (const operation of ["Download test file", "Verify cached test file"] as const) {
-            this.addCommand({ id: operation === "Download test file" ? "download-test" : "verify-test", name: operation,
-                callback: () => new ObjectPrompt(this.app, operation, (id, url) => void this.cacheTest(operation, id, url)).open() });
-        }
+            callback: () => new ObjectPrompt(this.app, id => void this.openOriginal(id)).open() });
         this.registerObsidianProtocolHandler("madobsidian", params => this.openOriginal(params.id ?? ""));
         const readingLabels = new Map<HTMLAnchorElement, ReadingLabel>();
         this.register(() => {
@@ -124,61 +141,49 @@ export default class ArchivePlugin extends Plugin {
         const { vault, workspace } = this.app;
         const adapter = vault.adapter;
         try {
-            const object = await this.availability.lookup(request);
-            const path = object.localPath;
-            if (!path) {
-                new Notice("Remote retrieval is not yet implemented.");
-                return;
-            }
-            const media = imageExtension.test(path) || videoExtension.test(path);
-            if (Platform.isDesktopApp && process.platform === "win32" && adapter instanceof FileSystemAdapter && media) {
-                const { realpath }: typeof import("fs/promises") = require("fs/promises");
-                const file = adapter.getFullPath(path);
-                const base = await realpath(adapter.getBasePath());
-                const expected = base.replace(/[\\/]$/, "") + "\\" + path.replace(/\//g, "\\");
-                if ((await realpath(file)).toLowerCase() !== expected.toLowerCase()) {
-                    throw new Error("Original resolves outside its recorded location.");
+            await this.cache.activate(request, async (id, controller) => {
+                const object = await this.availability.lookup(id);
+                let path = object.localPath;
+                if (!path) {
+                    const dialog = new TransferDialog(this.app, object.name, object.size, controller);
+                    dialog.open();
+                    try {
+                        const bytes = await download(this.prefs, object, controller.signal, received => dialog.update(received));
+                        await this.cache.publish(object, bytes, Math.round(this.prefs.capacityGB * 1e9), controller.signal);
+                        path = object.cachePath;
+                    } finally { dialog.finish(); }
+                } else if (path === object.cachePath) {
+                    await this.cache.touch(object);
                 }
-                const shell: { openPath(path: string): Promise<string> } = require("electron").shell;
-                new Notice("Opening original in associated viewer…", 2000);
-                const error = await shell.openPath(file);
-                if (error) throw new Error(error);
-            } else if (path === object.cachePath && media) {
-                new CachedMedia(this.app, path).open();
-            } else {
-                const file = vault.getAbstractFileByPath(path);
-                if (!(file instanceof TFile)) throw new Error("Obsidian has not indexed this file and has no cache viewer for it.");
-                await workspace.getLeaf(true).openFile(file);
-            }
+                controller.signal.throwIfAborted();
+                const media = imageExtension.test(path) || videoExtension.test(path);
+                if (Platform.isDesktopApp && process.platform === "win32" && adapter instanceof FileSystemAdapter && media) {
+                    const { realpath }: typeof import("fs/promises") = require("fs/promises");
+                    const file = adapter.getFullPath(path);
+                    const base = await realpath(adapter.getBasePath());
+                    const expected = base.replace(/[\\/]$/, "") + "\\" + path.replace(/\//g, "\\");
+                    if ((await realpath(file)).toLowerCase() !== expected.toLowerCase()) {
+                        throw new Error("Original resolves outside its recorded location.");
+                    }
+                    const shell: { openPath(path: string): Promise<string> } = require("electron").shell;
+                    new Notice("Opening original in associated viewer…", 2000);
+                    const error = await shell.openPath(file);
+                    if (error) throw new Error(error);
+                } else if (path === object.cachePath && media) {
+                    await new Promise<void>(resolve => {
+                        const viewer = new CachedMedia(this.app, object.cachePath, resolve);
+                        controller.signal.addEventListener("abort", () => viewer.close(), { once: true });
+                        viewer.open();
+                    });
+                } else {
+                    const file = vault.getAbstractFileByPath(path);
+                    if (!(file instanceof TFile)) throw new Error("Obsidian has not indexed this file and has no cache viewer for it.");
+                    await workspace.getLeaf(true).openFile(file);
+                }
+            });
         } catch (error) {
             new Notice(error instanceof Error ? error.message : "Could not open original.");
         }
     }
 
-    private async cacheTest(operation: Exclude<Operation, "Open original">, id: string, url: string) {
-        if (this.testing) { new Notice("A cache test is already running."); return; }
-        this.testing = true;
-        const { vault } = this.app;
-        const started = Date.now();
-        try {
-            const object = await locateOriginal(vault.adapter, id);
-            if (operation === "Download test file") {
-                await downloadTestFile(vault.adapter, object, url, endpoint => {
-                    new Notice(`Requesting test file (${object.size} bytes expected).`);
-                    return requestUrl({ url: endpoint, throw: false });
-                });
-                this.availability.refresh(object.id);
-            } else {
-                if (!await vault.adapter.exists(object.cachePath)) throw new Error("Cached test file missing.");
-                const bytes = await vault.adapter.readBinary(object.cachePath);
-                await verifyBytes(bytes, object);
-            }
-            const indexed = vault.getAbstractFileByPath(object.cachePath) instanceof TFile;
-            new Notice(`${operation} succeeded. ${object.size} bytes, ${(Date.now() - started) / 1000} s. Indexed: ${indexed ? "yes" : "no"}.`, 12000);
-        } catch (error) {
-            new Notice(error instanceof Error ? error.message : "Cache test failed.", 12000);
-        } finally {
-            this.testing = false;
-        }
-    }
 }

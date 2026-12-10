@@ -202,6 +202,7 @@ def _note_references(vault: Path, objects: Path, incoming: Path):
     for directory, dirs, files in os.walk(vault, onerror=fail):
         parent = Path(directory)
         dirs[:] = sorted(name for name in dirs if name.casefold() not in _INTERNAL_DIRS
+                         and not (parent == vault and name.casefold() == ".madobsidian-cache")
                          and not name.startswith(".incomplete-") and parent / name not in (objects, incoming)
                          and not (parent / name).is_symlink())
         for name in sorted(files):
