@@ -1,10 +1,10 @@
 # Private WebDAV rollout
 
-The operator configures the Pi, reverse tunnel, Caddy, Syncthing and Restic. SSH administration uses `remoteadmin`. Run the app, backup and cron workflow as `pi`. Use the development plugin only in a qualification vault until accepted.
+The operator configures the Pi, reverse tunnel, Caddy, Syncthing and Restic. SSH administration uses `remoteadmin`. Run the app, backup and cron workflow as `pi`. Ordinary candidate runtime checks can use the main vault. Use isolated fixtures for destructive checks.
 
 ## Vault export and credentials
 
-Give the vault its own loopback rclone listener, password file and tunnel mapping. Leave the shared movie/book WebDAV service on its existing listener with its own credentials. The example uses available loopback ports 18785 on the Pi and 28785 on VPS2. Substitute available ports in all three places. Keep password files outside both exports. With an htpasswd utility already available, create a **new** dedicated bcrypt file as the service user; the command prompts for the password.
+Give the vault its own loopback rclone listener, password file and tunnel mapping. Leave the shared movie/book WebDAV service on its existing listener with its own credentials. The deployed service uses loopback ports 19093 on the Pi and 19094 on VPS2. Keep password files outside both exports. With an htpasswd utility already available, create a **new** dedicated bcrypt file as the service user; the command prompts for the password.
 
 ```sh
 umask 077
@@ -17,7 +17,7 @@ Add the following invocation to the operator-managed rclone service as `pi`. The
 
 ```sh
 rclone serve webdav /mnt/usb1/madObsidian/vault \
-  --addr 127.0.0.1:18785 --baseurl /madobsidian --read-only \
+  --addr 127.0.0.1:19093 --baseurl /madobsidian --read-only \
   --htpasswd /home/pi/.config/madobsidian/webdav.htpasswd \
   --exclude '/.obsidian/**' --exclude '/.madobsidian-cache/**' \
   --exclude '/.stfolder/**' --exclude '/.stversions/**' --exclude '/.sttrash/**' \
@@ -25,15 +25,17 @@ rclone serve webdav /mnt/usb1/madObsidian/vault \
   --exclude '**/~syncthing~*' --exclude '/objects/.incomplete-*/**' --exclude '/.git/**'
 ```
 
-Add `-R 127.0.0.1:28785:127.0.0.1:18785` to the existing Pi-to-VPS2 SSH tunnel using its existing identity. In the existing DuckDNS HTTPS site, route `/madobsidian/*` to that tunnel port with the path and Authorization header intact. Scope any shared-library authentication and handlers to their own route. The dedicated rclone backend authenticates every vault read. Keep upstream and HTTP logs free of credentials. [rclone WebDAV](https://rclone.org/commands/rclone_serve_webdav/) · [rclone filters](https://rclone.org/filtering/)
+Add `-R 127.0.0.1:19094:127.0.0.1:19093` to the existing Pi-to-VPS2 SSH tunnel using its existing identity. In the existing DuckDNS HTTPS site, route `/madobsidian/*` to that tunnel port with the path and Authorization header intact. Scope any shared-library authentication and handlers to their own route. The dedicated rclone backend authenticates every vault read. Keep upstream and HTTP logs free of credentials. [rclone WebDAV](https://rclone.org/commands/rclone_serve_webdav/) · [rclone filters](https://rclone.org/filtering/)
 
-Browser Fetch needs cross-origin access. Read `location.origin` in the qualification runtime or inspect the preflight Origin locally. Put only the actual origins in the Caddy allowlist. This example uses the desktop origin and a possible Android origin. Include CORS headers on authentication errors so the plugin can distinguish denied credentials. Never reflect an arbitrary Origin. OPTIONS preflight carries no password or vault contents.
+Browser Fetch needs cross-origin access. Read `location.origin` in the qualification runtime or inspect the preflight Origin locally. Put only the actual origins in the Caddy allowlist. The example lists the four origins in the reported deployment. Include CORS headers on authentication errors so the plugin can distinguish denied credentials. Never reflect an arbitrary Origin. OPTIONS preflight carries no password or vault contents.
 
 ```caddyfile
 handle /madobsidian/* {
     @client {
         header Origin app://obsidian.md
         header Origin http://localhost
+        header Origin https://localhost
+        header Origin capacitor://localhost
     }
     header @client Access-Control-Allow-Origin "{http.request.header.Origin}"
     header +Vary Origin
@@ -41,15 +43,17 @@ handle /madobsidian/* {
         method OPTIONS
         header Origin app://obsidian.md
         header Origin http://localhost
+        header Origin https://localhost
+        header Origin capacitor://localhost
         header Access-Control-Request-Method *
     }
     handle @preflight {
-        header Access-Control-Allow-Methods "GET, PROPFIND"
-        header Access-Control-Allow-Headers "Authorization, Depth"
+        header Access-Control-Allow-Methods "GET, HEAD, OPTIONS, PROPFIND"
+        header Access-Control-Allow-Headers "Authorization, Depth, Content-Type"
         respond 204
     }
     handle {
-        reverse_proxy 127.0.0.1:28785
+        reverse_proxy 127.0.0.1:19094
     }
 }
 ```

@@ -86,7 +86,7 @@ New large-media links use `[original](obsidian://madobsidian?id=UUID)`. The plug
 
 ## Engineering documentation
 
-Develop on `develop` in `H:\Python\madObsidian\` and qualify changes in `H:\Python\madObsidian-test-vault\`. After user acceptance, record the result, run regressions and version both components. Integrate the accepted release into `master`, push and tag it, deploy the tagged build to `H:\madObsidian\vault\`, then resume development on `develop`. See the [release authorization](AGENTS.md#development-autonomy) and [Pi update instructions](docs/PI_UPDATE_0.4.0.md).
+Develop on `develop` in `H:\Python\madObsidian\` and qualify ordinary plugin runtime behavior in `H:\madObsidian\vault\`. Reserve `H:\Python\madObsidian-test-vault\` for isolated and destructive tests. After user acceptance, record the result, run regressions and version both components. Integrate the accepted release into `master`, push and tag it, deploy the tagged build to `H:\madObsidian\vault\`, then resume development on `develop`. See the [release authorization](AGENTS.md#development-autonomy) and [Pi update instructions](docs/PI_UPDATE_0.4.0.md).
 
 - [Specification](docs/SPECIFICATION.md) and [decisions](docs/DECISIONS.md) define the approved target and its rationale.
 - [Progress](docs/PROGRESS.md) records the current implementation, test evidence and open issues.

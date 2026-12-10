@@ -1,6 +1,6 @@
 # madObsidian specification
 
-This document defines the approved target for one trusted user with one vault. The CLI imports referenced media, produces previews and verifies UUID objects directly. The user reports successful released plugin operation on Windows and Android. The WebDAV candidate awaits user qualification. Consult the [progress record](PROGRESS.md) for implementation status and the [README](../README.md) for commands supported today.
+This document defines the approved target for one trusted user with one vault. The CLI imports referenced media, produces previews and verifies UUID objects directly. The user reports successful released plugin operation on Windows and Android. The user reports successful WebDAV retrieval on both devices. External Android viewing awaits qualification. Consult the [progress record](PROGRESS.md) for implementation status and the [README](../README.md) for commands supported today.
 
 ## Operating model
 
@@ -103,6 +103,8 @@ If required preview generation fails, keep or safely restore the original in Inc
 
 The importer emits `[original](obsidian://madobsidian?id=UUID)`. Reading View and Live Preview show one native action for the UUID. Device availability changes only the rendered caption.
 
-The client reads authoritative local metadata and checks the permanent path, then the device cache. On a miss it uses an authenticated HTTPS GET of the encoded archive path. The private read-only rclone export includes the whole vault for emergency note access, subject to the operational exclusions. Caddy forwards the private route through the existing tunnel. Credentials are separate from the shared library and stored in synchronized plugin settings by user choice. [Operator instructions](WEBDAV.md)
+The client reads authoritative local metadata and checks the permanent path, then the device cache. On a miss it uses an authenticated HTTPS GET of the encoded archive path. The private read-only rclone export includes the whole vault for emergency note access, subject to the operational exclusions. Caddy forwards the private route through the existing tunnel. The vault uses separate WebDAV credentials. The target is device-local encrypted password storage with a protected device-specific key. Ordinary settings may synchronize. [Operator instructions](WEBDAV.md)
+
+Open local images and videos in their associated applications on Windows and Android, including immediately after download and from cache while offline. Allow Android to offer an application chooser when needed.
 
 Compare the received byte count and staged file size with metadata before renaming a download into place. Archive verification retains its SHA-256 check. Publish completed copies under `.madobsidian-cache/UUID/original-filename`. A device-local JSON index retains access times. Use file sizes from the local cache, default capacity 5 decimal GB, and evict least-recently-used inactive copies on publication. An oversized original may occupy the cache by itself. Protect active transfers and opens. [Client behavior and qualification](../plugin/README.md)

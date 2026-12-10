@@ -157,6 +157,19 @@ export default class ArchivePlugin extends Plugin {
                 }
                 controller.signal.throwIfAborted();
                 const media = imageExtension.test(path) || videoExtension.test(path);
+                if (Platform.isAndroidApp && media) {
+                    // Obsidian Android 1.15.1's own Open command uses this adapter method.
+                    const mobile = adapter as typeof adapter & { open?: (path: string) => Promise<void> };
+                    if (typeof mobile.open === "function") {
+                        try {
+                            await mobile.open(path);
+                            return;
+                        } catch {
+                            controller.signal.throwIfAborted();
+                        }
+                    }
+                    new Notice("External opening unavailable. Opening in Obsidian.");
+                }
                 if (Platform.isDesktopApp && process.platform === "win32" && adapter instanceof FileSystemAdapter && media) {
                     const { realpath }: typeof import("fs/promises") = require("fs/promises");
                     const file = adapter.getFullPath(path);

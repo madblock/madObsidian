@@ -16,7 +16,8 @@ Develop on `develop`. Tasks 1 through 6 completed the architectural simplificati
 | 009A. Plugin foundation | Direct per-object lookup and local opening implemented. |
 | 009B. Windows runtime qualification | User confirmed native URI activation, original resolution and associated viewers. |
 | 009C–009E. Native URI and incremental release | The user accepted 009C.2 Windows runtime behavior for release 0.4.0. The user subsequently reported successful 0.4.0 operation on Android. |
-| 10. WebDAV and device-local cache | Develop candidate. User configures the read-only export and qualifies progress, cancellation, opening and offline cache use on Windows and Android. |
+| 10. WebDAV and device-local cache | Retrieval qualified by user on both platforms. Qualify external Android opening, cancellation and offline cache use. |
+| Upcoming credential-security task | Replace plaintext WebDAV passwords in synchronized plugin data.json with device-local encrypted credentials. Prefer OS-backed protected keys and investigate alternatives if inaccessible. Verify a copied encrypted file cannot be decrypted on another device. Synchronize ordinary settings. Start with per-device credential re-entry and omit legacy support and conversion. |
 | Deferred importer backlog | Add HEIC image input. Preserve the original and generate a suitable WebP preview using the existing image and watermark configuration. |
 | 12. End-to-end workflow | Exercise Android attachment creation, Pi import, vault convergence, Windows local opening and Android retrieval through the VPS, including a cached repeat open. |
 

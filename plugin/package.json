@@ -5,7 +5,7 @@
   "scripts": {
     "check": "node node_modules/typescript/bin/tsc --noEmit",
     "build": "npm run check && node esbuild.config.mjs",
-    "test": "node esbuild.config.mjs --test && node --test build/lookup.test.cjs tests/link-rendering.test.mjs"
+    "test": "node esbuild.config.mjs --test && node --test build/lookup.test.cjs tests/link-rendering.test.mjs tests/media-opening.test.mjs"
   },
   "devDependencies": {
     "@codemirror/language": "6.11.3",
