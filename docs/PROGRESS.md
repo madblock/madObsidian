@@ -36,13 +36,19 @@ The production release is `0.4.0` for the CLI and Windows plugin. The user confi
 
 ## Task 010D
 
-The user reports successful Windows retrieval qualification and successful downloads on physical Android. Downloaded originals opened in the temporary Obsidian viewer. The user requires external image and video viewers for normal use. Physical external launch, zoom, MX Player playback and offline opening await qualification.
+The user reports successful Windows retrieval qualification and successful downloads on physical Android. Downloaded originals opened in the temporary Obsidian viewer. The user requires external image and video viewers for normal use. At that point physical external launch, zoom, MX Player playback and offline opening awaited qualification.
 
 The operator reports separate madObsidian Basic Authentication on the dedicated read-only Pi rclone service (19093), forwarded on VPS2 (19094) through the existing WebDAV reverse SSH tunnel. Caddy serves `https://algol64.duckdns.org/madobsidian/`. Cyrillic directory navigation, file retrieval and read-only restrictions work. There is no VPS2 cache or custom retrieval server. Reported CORS origins are `app://obsidian.md`, `http://localhost`, `https://localhost` and `capacitor://localhost`. Methods are GET, HEAD, OPTIONS and PROPFIND. Request headers are Authorization, Depth and Content-Type.
 
-The experimental Android opener uses the installed host adapter and FileProvider for the existing local file. Obsidian 1.15.1 explicitly launches a chooser. Physical viewer results are pending. [APK findings and test steps](../plugin/README.md#android-opening-evidence-and-qualification)
+The experimental Android opener uses the installed host adapter and FileProvider for the existing local file. Obsidian 1.15.1 explicitly launches a chooser. See the subsequent physical viewer results below. [APK findings and test steps](../plugin/README.md#android-opening-evidence-and-qualification)
 
 The Windows strict TypeScript build and plugin suite passed, including mocked Android external launch, fallback, Windows shell opening and the Edge single-activation regression. Full Python discovery ran 158 tests with one POSIX-only skip.
+
+## Task 010D.1
+
+The user confirmed that both images and videos opened in external apps on physical Android. Each open displayed an application selection dialog with no option to remember the selection. The user otherwise accepts the current functionality.
+
+Inspection of the official Obsidian Android 1.15.1 APK confirmed that the native opener always wraps ACTION_VIEW in a chooser. No direct-launch option is exposed. Retain the qualified external opener. System-default and sole-handler dispatch remain blocked on this bridge. [Native call and permission details](../plugin/README.md#android-opening-evidence-and-qualification)
 
 ## Verification and open issues
 
@@ -63,6 +69,6 @@ The Windows strict TypeScript build and plugin suite passed, including mocked An
 - **Task 002 on Windows.** Focused archive, configuration and CLI tests passed (53). Importer, vault, locking, platform and transaction tests passed (63 passed, one POSIX-only skip). The preview, media eligibility and watermark tests passed (27), including real WebP and FFmpeg/FFprobe runs for video duration, VFR and delayed audio. The threshold regression imports into both storage classes and verifies them after changing the setting. No Pi or Syncthing loopback run was performed for this task.
 - **Previous full Windows run at `8bee1ef`.** The recorded full run of `python -m unittest discover -s tests -v` discovered 178 tests. 177 passed, one POSIX-only filename test was skipped, and there were zero failures or errors. This run included the loopback test.
 - **Raspberry Pi.** An earlier Debian 12 / FFmpeg 5.1.9 run reported nine errors and one failure in 171 tests. The subsequent fixture and timing fixes passed 12 focused video tests on Windows with FFmpeg 5.1.2.
-- **Outstanding.** Observe a complete unattended backup and import. Qualify cancellation, offline cache persistence and external Android viewing on real devices.
+- **Outstanding.** Observe a complete unattended backup and import. Qualify cancellation and offline cache persistence on real devices.
 
 The [implementation plan](IMPLEMENTATION_PLAN.md) assigns the remaining work.

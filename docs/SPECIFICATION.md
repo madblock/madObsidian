@@ -1,6 +1,6 @@
 # madObsidian specification
 
-This document defines the approved target for one trusted user with one vault. The CLI imports referenced media, produces previews and verifies UUID objects directly. The user reports successful released plugin operation on Windows and Android. The user reports successful WebDAV retrieval on both devices. External Android viewing awaits qualification. Consult the [progress record](PROGRESS.md) for implementation status and the [README](../README.md) for commands supported today.
+This document defines the approved target for one trusted user with one vault. The CLI imports referenced media, produces previews and verifies UUID objects directly. The user reports successful released plugin operation on Windows and Android. The user reports successful WebDAV retrieval on both devices. The user qualified external image and video viewing on physical Android. The host still forces an application chooser. Consult the [progress record](PROGRESS.md) for implementation status and the [README](../README.md) for commands supported today.
 
 ## Operating model
 
@@ -105,6 +105,6 @@ The importer emits `[original](obsidian://madobsidian?id=UUID)`. Reading View an
 
 The client reads authoritative local metadata and checks the permanent path, then the device cache. On a miss it uses an authenticated HTTPS GET of the encoded archive path. The private read-only rclone export includes the whole vault for emergency note access, subject to the operational exclusions. Caddy forwards the private route through the existing tunnel. The vault uses separate WebDAV credentials. The target is device-local encrypted password storage with a protected device-specific key. Ordinary settings may synchronize. [Operator instructions](WEBDAV.md)
 
-Open local images and videos in their associated applications on Windows and Android, including immediately after download and from cache while offline. Allow Android to offer an application chooser when needed.
+Open local images and videos in their associated applications on Windows and Android, including immediately after download and from cache while offline. On Android, use the system default or the sole suitable application directly. When several handlers exist without a default, let the system resolver offer its usual choices, including establishing a default where supported.
 
 Compare the received byte count and staged file size with metadata before renaming a download into place. Archive verification retains its SHA-256 check. Publish completed copies under `.madobsidian-cache/UUID/original-filename`. A device-local JSON index retains access times. Use file sizes from the local cache, default capacity 5 decimal GB, and evict least-recently-used inactive copies on publication. An oversized original may occupy the cache by itself. Protect active transfers and opens. [Client behavior and qualification](../plugin/README.md)
