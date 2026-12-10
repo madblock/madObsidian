@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from madobsidian import __version__
 from madobsidian.cli import main
 
 
@@ -15,14 +16,14 @@ class CliTests(unittest.TestCase):
         with contextlib.redirect_stdout(output), self.assertRaises(SystemExit) as exit_info:
             main(["--version"])
         self.assertEqual(exit_info.exception.code, 0)
-        self.assertEqual(output.getvalue().strip(), "madObsidian 0.3.0")
+        self.assertEqual(output.getvalue().strip(), f"madObsidian {__version__}")
 
     def test_status(self) -> None:
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             result = main(["status"])
         self.assertEqual(result, 0)
-        for field in ("madObsidian 0.3.0", "Configuration:", "ffmpeg:", "ffprobe:", "Vault: unspecified"):
+        for field in (f"madObsidian {__version__}", "Configuration:", "ffmpeg:", "ffprobe:", "Vault: unspecified"):
             self.assertIn(field, output.getvalue())
 
     def test_help(self) -> None:

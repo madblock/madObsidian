@@ -1,13 +1,13 @@
 # madObsidian specification
 
-This document defines the approved target for one trusted user with one vault. The existing CLI already imports referenced media and produces previews. The CLI verifies UUID objects directly. The plugin implements prototype local access. Retrieval services are pending. Consult the [progress record](PROGRESS.md) for implementation status and the [README](../README.md) for commands supported today.
+This document defines the approved target for one trusted user with one vault. The CLI imports referenced media, produces previews and verifies UUID objects directly. The plugin provides qualified Windows local access. Retrieval services are pending. Consult the [progress record](PROGRESS.md) for implementation status and the [README](../README.md) for commands supported today.
 
 ## Operating model
 
 | Device | Vault and media responsibilities |
 | --- | --- |
 | Raspberry Pi | Primary importer, permanent full-resolution archive and future authenticated retrieval service. Run a daily workflow at 04:00 Europe/Moscow, importing after a successful Restic vault backup. |
-| Windows PC | Obsidian client, permanent full-resolution archive, occasional manual imports and future plugin. |
+| Windows PC | Obsidian client, permanent full-resolution archive, occasional manual imports and associated-viewer opening through the plugin. |
 | VPS2 | Syncthing intermediary and future authenticated caching proxy. Large archived originals are retained only as cache entries. |
 | Android | Obsidian client that creates notes and attaches images and videos in Incoming. Future plugin and device-local cache provide on-demand access to large originals. |
 

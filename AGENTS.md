@@ -10,11 +10,15 @@ The user authorizes routine development in `H:\Python\madObsidian\` on `develop`
 - Install project-local dependencies, build the Python application and Obsidian plugin, run tests, diagnostics and development utilities, and create or remove disposable test fixtures.
 - Run ordinary Git operations, including status, diff, log, add, commit, fetch, pull and push. Make reasonable implementation decisions within the agreed architecture and correct concrete defects discovered during development.
 
-Obtain separate authorization to modify or integrate into `master`, rewrite published history, force-push, tag, release or deploy. Separate authorization is also required to change production vault contents or other existing user data, access or modify the Raspberry Pi, VPS2 or Android, modify files outside the workspace (except ordinary tool-managed caches), install or upgrade system-wide software, or materially change the agreed architecture.
+Develop new features here on `develop` and qualify them in `H:\Python\madObsidian-test-vault\`. The user makes the acceptance decision. Record what the user accepted and review the full delta from production. Release only accepted functionality. Included experimental diagnostics must be documented as unqualified and isolated from ordinary operation.
+
+After acceptance, run regression tests, bump the shared application and plugin release version, commit and push development, integrate the accepted changes into `master` (prefer a fast-forward), push production and publish an annotated release tag. Deploy the tagged plugin build to `H:\madObsidian\vault\.obsidian\plugins\madobsidian\` and resume work on `develop`. Acceptance authorizes these release operations without another approval. Use patch versions for corrections, minor versions for accepted new functionality and 1.0.0 for the first complete, qualified end-to-end implementation.
+
+Never force-push or rewrite published history. Windows production deployment covers the two plugin distributables. Preserve settings, notes, originals and metadata. Separate authorization is required to change other production data, access or modify the Raspberry Pi, VPS2 or Android, modify other files outside the workspace and qualification vault (except ordinary tool-managed caches), install or upgrade system-wide software or materially change the architecture.
 
 ## Format changes
 
-madObsidian is an unpublished personal-use system. Choose formats as for an empty archive. Omit backwards compatibility, migration tooling, legacy detection, compatibility branches and automatic conversion. Once the final original-media URI is selected, have the importer emit it and the Obsidian plugin handle it. Remove superseded experimental implementations, handlers and their tests. Leave previously generated Markdown links untouched.
+madObsidian is a personal-use system. Choose formats as for an empty archive. Omit backwards compatibility, migration tooling, legacy detection, compatibility branches and automatic conversion. Generate and handle `[original](obsidian://madobsidian?id=UUID)` for archived large originals. Remove superseded experimental implementations, handlers and their tests. Leave previously generated Markdown links untouched.
 
 ## Development practice
 

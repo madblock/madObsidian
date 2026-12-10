@@ -4,7 +4,7 @@ madObsidian imports images and videos referenced by Obsidian notes from the vaul
 
 ## Installation
 
-The current CLI is version `0.3.0`. From the checkout, create a Python 3.11+ virtual environment and install the package. Installation brings in Pillow (10.0 or newer). Generating video previews requires FFmpeg with libx264 and AAC support plus FFprobe. Video preview inspection in `verify` requires FFprobe.
+The current CLI and Obsidian plugin release is `0.4.0`. From the checkout, create a Python 3.11+ virtual environment and install the package. Installation brings in Pillow (10.0 or newer). Generating video previews requires FFmpeg with libx264 and AAC support plus FFprobe. Video preview inspection in `verify` requires FFprobe.
 
 **Windows PowerShell**
 
@@ -79,11 +79,13 @@ On **VPS and Android only**, also exclude the large-original directories.
 
 These root-anchored patterns match the named directories and all their contents. Replace /objects with the vault-relative archive prefix for a custom objects path. [Syncthing ignore patterns](https://docs.syncthing.net/users/ignoring.html#patterns) Leave Incoming and the shared exclusions file synchronized. Keep logs, locks, machine configuration, caches and cache inventories local. A pending journal synchronizes with its published UUID directory. Rerun import on a permanent archive host after convergence to finish pending note edits. Windows and Pi synchronize large originals directly as peers. A VPS that excludes large originals cannot relay those files.
 
-## Obsidian plugin prototype
+## Windows production plugin
 
 New large-media links use `[original](obsidian://madobsidian?id=UUID)`. The plugin shows local availability in Reading View and Live Preview. The [plugin guide](plugin/README.md) covers installation, the Windows regression and the disposable Android download, restart and playback tests.
 
 ## Engineering documentation
+
+Develop on `develop` in `H:\Python\madObsidian\` and qualify changes in `H:\Python\madObsidian-test-vault\`. After user acceptance, record the result, run regressions and version both components. Integrate the accepted release into `master`, push and tag it, deploy the tagged build to `H:\madObsidian\vault\`, then resume development on `develop`. See the [release authorization](AGENTS.md#development-autonomy) and [Pi update instructions](docs/PI_UPDATE_0.4.0.md).
 
 - [Specification](docs/SPECIFICATION.md) and [decisions](docs/DECISIONS.md) define the approved target and its rationale.
 - [Progress](docs/PROGRESS.md) records the current implementation, test evidence and open issues.

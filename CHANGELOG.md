@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 — 2026-12-10
+
+- Released the Windows plugin and CLI together. New large-media imports, dry-run plans and recovery use `[original](obsidian://madobsidian?id=UUID)`.
+- The user qualified Windows local-original detection and the Open original / Download original labels. Each link shows one external-link icon. Opening an available original gives one short notice and launches the associated application once per activation.
+- Android download and cache verification are experimental palette commands. Production retrieval and physical Android qualification remain pending.
 
 - Video imports validate the encoded streams with FFprobe. Frame-level timing checks run in development tests, and source video timestamps still determine the VFR watermark. Archive verification inspects stored MP4 streams without decoding the entire preview.
 

@@ -1,6 +1,6 @@
 # Project progress
 
-The CLI version is `0.3.0`. Task 008 production deployment and the first production import are complete. The user supplied the following operational evidence. Confirmation of the first unattended daily run is outstanding.
+The production release is `0.4.0` for the CLI and Windows plugin. The [Pi update](PI_UPDATE_0.4.0.md) awaits user execution. Task 008 production deployment and the first production import are complete. The user supplied the following operational evidence. Confirmation of the first unattended daily run is outstanding.
 
 ## Task 008 deployment
 
@@ -22,7 +22,10 @@ The CLI version is `0.3.0`. Task 008 production deployment and the first product
 - **009C.1 Windows regression, user-reported.** Open and Download labels were correct. Each original link displayed two external-link icons, and clicking an available original produced two identical opening notices and launched MPC twice.
 - **009C.2 investigation and correction.** The installed Obsidian 1.15.1 renderer places an editor icon at the closing parenthesis. Both its external-anchor handler and its Markdown token handler could dispatch clicks on the previous Live Preview widget. The widget now covers the closing boundary and places its native anchor inside a non-editable span. Reading View continues to use the existing anchor, with one label subscription per mounted element. The plugin registers the protocol callback once per load.
 - **009C.2 automated on Windows.** The strict TypeScript build and 12 plugin tests passed. A standalone CodeMirror/Edge regression modeling the two host click routes reproduced two icons and two dispatches with `33866a1`. The correction yielded one of each for click and Ctrl+click, including after extension removal and remount. A separate built-plugin check with a simulated Obsidian host and viewer exercised 16 Reading View interactions across repeated processing, reopening and reloading. Each available-file activation produced one notice and one viewer request. Each missing-file activation produced one notice and zero viewer requests.
-- **Runtime pending.** The user will run the [009C.2 Windows regression](../plugin/README.md#windows-regression) in Obsidian before Android qualification.
+- **009E Windows runtime acceptance, user-reported.** After 009C.2 the user accepted native URI activation, local availability detection and the Open original / Download original labels. Each link has one external-link icon. Opening a local original produces a short notification and launches its associated Windows application once per activation.
+- **0.4.0 release scope.** Import, dry-run planning and transaction recovery share the native `[original](obsidian://madobsidian?id=UUID)` format. A missing original gives the retrieval-pending notice. Physical Android qualification, the Pi retrieval service and the VPS2 caching proxy remain outstanding. Download and cache verification are manually invoked experimental diagnostics for disposable fixtures.
+
+- **009E release regression on Windows.** Full Python discovery ran 158 tests in 218.662 seconds with 157 passes and one POSIX-only skip. The editable package and CLI reported 0.4.0. Strict TypeScript checking, bundling and all 12 plugin tests passed, including the Edge activation regression. A disposable large-image dry-run and an interrupted publication followed by recovery both produced the exact native link for their respective UUIDs.
 
 ## Verification and open issues
 

@@ -15,7 +15,7 @@ Develop on `develop`. Tasks 1 through 6 completed the architectural simplificati
 | 8. First vault import and real sync | Complete per user report. The initial unattended daily execution awaits observation. |
 | 009A. Plugin foundation | Direct per-object lookup and local opening implemented. |
 | 009B. Windows runtime qualification | User confirmed native URI activation, original resolution and associated viewers. |
-| 009C. Final URI and Android prototype | Importer and plugin use the native URI. Availability rendering and disposable HTTPS cache tests are ready for [Windows regression and physical Android qualification](../plugin/README.md). |
+| 009C–009E. Native URI and incremental release | The user accepted 009C.2 Windows runtime behavior for release 0.4.0. The disposable HTTPS cache tests await [physical Android qualification](../plugin/README.md). |
 | 10. Pi retrieval and VPS2 proxy | Reuse existing Caddy, DuckDNS, Basic Authentication and Pi connectivity for the proposed UUID route. Implement read-only retrieval and cache hits/misses. Keep the proxy cache outside the vault. |
 | 11. Plugin and Android cache | Implement local lookup, download, progress, failure/retry and SHA-256 verification. Implement and exercise device-local inventory, pinning, age/size eviction and reconciliation on caching devices. |
 | 12. End-to-end workflow | Exercise Android attachment creation, Pi import, vault convergence, Windows local opening and Android retrieval through the VPS, including a cached repeat open. |
