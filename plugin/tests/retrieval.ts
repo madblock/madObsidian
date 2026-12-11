@@ -4,7 +4,9 @@ import * as fs from "node:fs/promises";
 import { join } from "node:path";
 import { Cache } from "../src/cache";
 import { cacheRoot, originalMetadata } from "../src/lookup";
-import { baseUrl, defaults, download, originalUrl, testConnection } from "../src/webdav";
+import { defaults } from "../src/preferences";
+import { windowsFixture } from "./credentials";
+import { baseUrl, download, originalUrl, testConnection } from "../src/webdav";
 
 function object(n = 1, size = 3) {
     const id = "ad645da2-f1dc-4adf-885d-" + String(n).padStart(12, "0");
@@ -99,6 +101,19 @@ test("LRU, oversized entries, single removal and clear preserve the permanent tr
     assert.deepEqual(await cache.list(), []);
     assert.ok(changes.includes(object(6).id));
     assert.equal(await fs.readFile(permanent, "utf8"), "abc");
+});
+
+test("clearing the media cache preserves the device login and forgetting the login preserves cached media", async t => {
+    const { cache, publish } = await fixture(t);
+    const { open } = windowsFixture();
+    await open().replace(prefs, prefs.password);
+    await publish(1);
+    await cache.remove();
+    assert.deepEqual(await cache.list(), []);
+    assert.equal((await open().login(prefs)).password, prefs.password);
+    await publish(2);
+    await open().forget();
+    assert.deepEqual((await cache.list()).map(entry => entry.id), [object(2).id]);
 });
 
 test("failed stage and cancellation never publish a partial file", async t => {

@@ -25,7 +25,9 @@ for (const scenario of ["permanent", "cached", "download", "bridge missing", "br
                 Notice: class { constructor() { events.push("notice"); } },
             },
             "./settings": { TransferDialog: class { open() {} finish() {} } },
-            "./webdav": { defaults: {}, download: async () => { events.push("GET"); return new ArrayBuffer(1); } },
+            "./credentials": { DeviceCredentials: class { async login() { events.push("credential read"); } } },
+            "./preferences": { defaults: {} },
+            "./webdav": { download: async () => { events.push("GET"); return new ArrayBuffer(1); } },
             "./lookup": {}, "./availability": {}, "./render": {}, "./cache": {},
         };
         if (windows) {
@@ -59,7 +61,7 @@ for (const scenario of ["permanent", "cached", "download", "bridge missing", "br
             assert.deepEqual(events, ["touch", "notice", [new FileSystemAdapter().getFullPath(cachePath)]]);
             return;
         }
-        const expected = scenario === "download" ? ["GET", "publish"] :
+        const expected = scenario === "download" ? ["credential read", "GET", "publish"] :
             scenario === "permanent" ? [] : ["touch"];
         if (scenario !== "bridge missing") expected.push([localPath ?? cachePath]);
         if (scenario.startsWith("bridge")) expected.push("notice", "fallback");

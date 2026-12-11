@@ -1,17 +1,12 @@
 import type { LocatedOriginal } from "./lookup";
 
-export const defaults = {
-    baseUrl: "https://algol64.duckdns.org/madobsidian/",
-    username: "madobsidian",
-    password: "",
-    capacityGB: 5,
-};
-export type Preferences = typeof defaults;
+export interface Destination { baseUrl: string; username: string }
+export type WebDavLogin = Destination & { password: string };
 
 export function baseUrl(input: string) {
     let url: URL;
     try { url = new URL(input); } catch { throw new Error("Enter an absolute HTTPS WebDAV address."); }
-    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
+    if (url.protocol !== "https:" || url.username || url.password || /[?#]/.test(url.href)) {
         throw new Error("Use an HTTPS WebDAV directory without embedded credentials, query or fragment.");
     }
     return url.href.endsWith("/") ? url.href : url.href + "/";
@@ -22,7 +17,7 @@ export function originalUrl(base: string, object: LocatedOriginal) {
     return baseUrl(base) + object.permanentPath.split("/").map(encodeURIComponent).join("/");
 }
 
-async function request(url: string, prefs: Preferences, method: string, signal: AbortSignal) {
+async function request(url: string, prefs: WebDavLogin, method: string, signal: AbortSignal) {
     if (!prefs.username || prefs.username.includes(":") || !prefs.password) {
         throw new Error("Enter the WebDAV username and password in settings.");
     }
@@ -43,7 +38,7 @@ async function request(url: string, prefs: Preferences, method: string, signal: 
     return response;
 }
 
-export async function testConnection(prefs: Preferences, signal: AbortSignal) {
+export async function testConnection(prefs: WebDavLogin, signal: AbortSignal) {
     const response = await request(baseUrl(prefs.baseUrl), prefs, "PROPFIND", signal);
     const xml = new DOMParser().parseFromString(await response.text(), "application/xml");
     if (xml.documentElement.namespaceURI !== "DAV:" || xml.documentElement.localName !== "multistatus") {
@@ -55,7 +50,7 @@ export function checkSize(actual: number, expected: number) {
     if (actual !== expected) throw new Error("Original size differs from metadata.");
 }
 
-export async function download(prefs: Preferences, object: LocatedOriginal, signal: AbortSignal,
+export async function download(prefs: WebDavLogin, object: LocatedOriginal, signal: AbortSignal,
     progress: (received: number) => void) {
     const response = await request(originalUrl(prefs.baseUrl, object), prefs, "GET", signal);
     if (!response.body?.getReader) throw new Error("This runtime does not expose a streaming response.");

@@ -1,6 +1,8 @@
 import { App, Modal, Notice, Plugin, PluginSettingTab, Setting } from "obsidian";
 import type { Cache } from "./cache";
-import { baseUrl, Preferences, testConnection } from "./webdav";
+import type { DeviceCredentials } from "./credentials";
+import { Preferences, synchronizedSettings } from "./preferences";
+import { baseUrl, testConnection } from "./webdav";
 
 export function formatSize(bytes: number) {
     const units = ["B", "kB", "MB", "GB", "TB"];
@@ -43,32 +45,65 @@ class ConfirmClear extends Modal {
 
 export class ArchiveSettings extends PluginSettingTab {
     private inventory?: HTMLElement;
-    constructor(app: App, private owner: Plugin, private prefs: Preferences, private cache: Cache) { super(app, owner); }
+    constructor(app: App, private owner: Plugin, private prefs: Preferences, private cache: Cache,
+        private credentials: DeviceCredentials) { super(app, owner); }
+    private save() { return this.owner.saveData(synchronizedSettings(this.prefs)); }
+    redisplay() { if (this.inventory) this.display(); }
     private async report(action: () => Promise<void>) {
         try { await action(); } catch (e) { new Notice(e instanceof Error ? e.message : "Operation failed."); }
     }
     display() {
         const el = this.containerEl;
         el.empty();
-        el.createEl("p", { text: "Credentials are readable in synchronized plugin data.json and may be included in Restic backups. Exclude .obsidian from WebDAV." });
-        for (const [field, label] of [["baseUrl", "WebDAV base URL"], ["username", "Username"], ["password", "Password"]] as const) {
+        const displayedAccount = { baseUrl: this.prefs.baseUrl, username: this.prefs.username };
+        for (const [field, label] of [["baseUrl", "WebDAV base URL"], ["username", "Username"]] as const) {
             new Setting(el).setName(label).addText(t => {
-                if (field === "password") t.inputEl.type = "password";
                 t.setValue(this.prefs[field]);
                 t.inputEl.onchange = () => void this.report(async () => {
+                    input.value = "";
                     try {
                         this.prefs[field] = field === "baseUrl" ? baseUrl(t.getValue()) : t.getValue();
+                        displayedAccount[field] = this.prefs[field];
                     } finally { t.setValue(this.prefs[field]); }
-                    await this.owner.saveData(this.prefs);
+                    void refreshStatus();
+                    await this.save();
                 });
             });
         }
+        let input: HTMLInputElement;
+        const password = new Setting(el).setName("Password").addText(t => {
+            input = t.inputEl;
+            input.type = "password";
+            input.autocomplete = "new-password";
+            input.setAttribute("aria-label", "New WebDAV password for this device");
+        });
+        let revision = 0;
+        const refreshStatus = async () => {
+            const current = ++revision;
+            const status = await this.credentials.status(this.prefs);
+            if (current === revision) password.setDesc(status);
+        };
+        password.addButton(b => b.setButtonText("Save password").onClick(() => this.report(async () => {
+            const value = input.value;
+            input.value = "";
+            if (displayedAccount.baseUrl !== this.prefs.baseUrl || displayedAccount.username !== this.prefs.username) {
+                throw new Error("WebDAV settings changed. Re-enter the password for the current account.");
+            }
+            await this.credentials.replace(displayedAccount, value);
+            await refreshStatus();
+            new Notice("Password saved on this device.");
+        }))).addButton(b => b.setButtonText("Forget password").onClick(() => this.report(async () => {
+            input.value = "";
+            await this.credentials.forget();
+            await refreshStatus();
+        })));
+        void refreshStatus();
         new Setting(el).addButton(b => b.setButtonText("Test connection").onClick(() => this.report(async () => {
             const controller = new AbortController();
             const timer = window.setTimeout(() => controller.abort(), 15000);
             b.setDisabled(true);
             try {
-                await testConnection(this.prefs, controller.signal);
+                await testConnection(await this.credentials.login(this.prefs), controller.signal);
                 new Notice("WebDAV connection succeeded.");
             } catch (error) {
                 if (controller.signal.aborted) throw new Error("WebDAV connection timed out.");
@@ -85,7 +120,7 @@ export class ArchiveSettings extends PluginSettingTab {
                         throw new Error("Enter a positive cache capacity in GB.");
                     }
                     this.prefs.capacityGB = value;
-                    await this.owner.saveData(this.prefs);
+                    await this.save();
                 });
             });
         this.inventory = el.createDiv();

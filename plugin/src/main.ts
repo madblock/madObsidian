@@ -1,8 +1,10 @@
 import { App, editorLivePreviewField, FileSystemAdapter, MarkdownRenderChild, Modal, Notice, Platform, Plugin, Setting, TAbstractFile, TFile } from "obsidian";
 import { Availability } from "./availability";
 import { Cache } from "./cache";
+import { DeviceCredentials, nativeRecord } from "./credentials";
 import { ArchiveSettings, TransferDialog } from "./settings";
-import { defaults, download } from "./webdav";
+import { defaults, loadSettings } from "./preferences";
+import { download } from "./webdav";
 import { linkedId, originalUriPrefix } from "./lookup";
 import { liveLinks, watchLabel } from "./render";
 
@@ -73,12 +75,27 @@ export default class ArchivePlugin extends Plugin {
     private availability!: Availability;
     private cache!: Cache;
     private prefs = { ...defaults };
+    private credentials = new DeviceCredentials(() => nativeRecord(window,
+        Platform.isAndroidApp ? "android" : Platform.isDesktopApp ? process.platform : "",
+        (this.app as App & { appId: string }).appId));
     private settings!: ArchiveSettings;
+
+    async onExternalSettingsChange() {
+        await this.loadPreferences();
+        this.settings?.redisplay();
+    }
+
+    private async loadPreferences() {
+        try {
+            await loadSettings(this, this.prefs);
+        } catch {
+            new Notice("Could not read or sanitize synchronized madObsidian settings. Check vault access and reload.");
+        }
+    }
 
     async onload() {
         const { vault } = this.app;
-        Object.assign(this.prefs, await this.loadData());
-        if (!Number.isFinite(this.prefs.capacityGB) || this.prefs.capacityGB <= 0) this.prefs.capacityGB = defaults.capacityGB;
+        await this.loadPreferences();
         const availability = this.availability = new Availability(vault.adapter);
         const adapter = vault.adapter;
         // Reject linked cache ancestors on desktop before any cache write or removal.
@@ -102,7 +119,7 @@ export default class ArchivePlugin extends Plugin {
             void this.settings.refresh();
         }, safe);
         this.register(() => this.cache.cancelAll());
-        this.settings = new ArchiveSettings(this.app, this, this.prefs, this.cache);
+        this.settings = new ArchiveSettings(this.app, this, this.prefs, this.cache, this.credentials);
         this.addSettingTab(this.settings);
         this.addCommand({ id: "open-original", name: "Open original by UUID",
             callback: () => new ObjectPrompt(this.app, id => void this.openOriginal(id)).open() });
@@ -148,7 +165,8 @@ export default class ArchivePlugin extends Plugin {
                     const dialog = new TransferDialog(this.app, object.name, object.size, controller);
                     dialog.open();
                     try {
-                        const bytes = await download(this.prefs, object, controller.signal, received => dialog.update(received));
+                        const login = await this.credentials.login(this.prefs);
+                        const bytes = await download(login, object, controller.signal, received => dialog.update(received));
                         await this.cache.publish(object, bytes, Math.round(this.prefs.capacityGB * 1e9), controller.signal);
                         path = object.cachePath;
                     } finally { dialog.finish(); }
