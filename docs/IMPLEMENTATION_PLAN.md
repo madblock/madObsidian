@@ -17,7 +17,9 @@ Develop on `develop`. Tasks 1 through 6 completed the architectural simplificati
 | 009B. Windows runtime qualification | User confirmed native URI activation, original resolution and associated viewers. |
 | 009C–009E. Native URI and incremental release | The user accepted 009C.2 Windows runtime behavior for release 0.4.0. The user subsequently reported successful 0.4.0 operation on Android. |
 | 10. WebDAV and device-local cache | Retrieval qualified by user on both platforms. External image and video opening qualified on physical Android. Direct default-app launch is blocked by the Obsidian 1.15.1 bridge. Cancellation and offline cache checks remain open. |
-| 010F. Device-local credentials | OS-backed Windows and Android candidate implemented. Isolated Windows restart and independent-profile checks passed. Physical main-vault qualification and subsequent password rotation are pending. [Runbook](DEVICE_CREDENTIALS.md) |
+| 010F. Device-local credentials | User accepted OS-backed storage on Windows and Android and confirmed independent password replacement. Password rotation and the Caddy authentication update and reload are complete. [Runbook](DEVICE_CREDENTIALS.md) |
+| 010F.1. Device-local settings | Only URL and username synchronize. Each device stores its cache limit in application storage. Physical two-device capacity qualification is pending. |
+| Deferred Android improvement | Revisit persistent default application associations when the host offers a suitable mechanism. The current external chooser is accepted. |
 | Deferred importer backlog | Add HEIC image input. Preserve the original and generate a suitable WebP preview using the existing image and watermark configuration. |
 | 12. End-to-end workflow | Exercise Android attachment creation, Pi import, vault convergence, Windows local opening and Android retrieval through the VPS, including a cached repeat open. |
 

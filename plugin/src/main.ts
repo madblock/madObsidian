@@ -3,7 +3,7 @@ import { Availability } from "./availability";
 import { Cache } from "./cache";
 import { DeviceCredentials, nativeRecord } from "./credentials";
 import { ArchiveSettings, TransferDialog } from "./settings";
-import { defaults, loadSettings } from "./preferences";
+import { defaults, DeviceSettings, loadSettings } from "./preferences";
 import { download } from "./webdav";
 import { linkedId, originalUriPrefix } from "./lookup";
 import { liveLinks, watchLabel } from "./render";
@@ -75,9 +75,11 @@ export default class ArchivePlugin extends Plugin {
     private availability!: Availability;
     private cache!: Cache;
     private prefs = { ...defaults };
+    private deviceSettings!: DeviceSettings;
+    private get vaultId() { return (this.app as App & { appId: string }).appId; }
     private credentials = new DeviceCredentials(() => nativeRecord(window,
         Platform.isAndroidApp ? "android" : Platform.isDesktopApp ? process.platform : "",
-        (this.app as App & { appId: string }).appId));
+        this.vaultId));
     private settings!: ArchiveSettings;
 
     async onExternalSettingsChange() {
@@ -95,6 +97,7 @@ export default class ArchivePlugin extends Plugin {
 
     async onload() {
         const { vault } = this.app;
+        this.deviceSettings = new DeviceSettings(window, this.vaultId);
         await this.loadPreferences();
         const availability = this.availability = new Availability(vault.adapter);
         const adapter = vault.adapter;
@@ -119,7 +122,7 @@ export default class ArchivePlugin extends Plugin {
             void this.settings.refresh();
         }, safe);
         this.register(() => this.cache.cancelAll());
-        this.settings = new ArchiveSettings(this.app, this, this.prefs, this.cache, this.credentials);
+        this.settings = new ArchiveSettings(this.app, this, this.prefs, this.deviceSettings, this.cache, this.credentials);
         this.addSettingTab(this.settings);
         this.addCommand({ id: "open-original", name: "Open original by UUID",
             callback: () => new ObjectPrompt(this.app, id => void this.openOriginal(id)).open() });
@@ -167,7 +170,7 @@ export default class ArchivePlugin extends Plugin {
                     try {
                         const login = await this.credentials.login(this.prefs);
                         const bytes = await download(login, object, controller.signal, received => dialog.update(received));
-                        await this.cache.publish(object, bytes, Math.round(this.prefs.capacityGB * 1e9), controller.signal);
+                        await this.cache.publish(object, bytes, Math.round(this.deviceSettings.capacityGB * 1e9), controller.signal);
                         path = object.cachePath;
                     } finally { dialog.finish(); }
                 } else if (path === object.cachePath) {

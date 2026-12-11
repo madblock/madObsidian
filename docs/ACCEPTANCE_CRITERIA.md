@@ -18,7 +18,7 @@ These are outcomes for the approved design. Apply each to the task that delivers
 
 ## Deployment and future retrieval
 
-- On the real devices, an Android attachment in Incoming reaches the importer. Notes, metadata, previews, small originals and exclusions converge on all four. Large archived originals converge on Windows and Pi. Staging, caches, indexes, logs, locks and machine configuration stay local. WebDAV URL, username and cache capacity synchronize. Each device requires its own password entry and recovers its encrypted login after a complete app restart.
+- On the real devices, an Android attachment in Incoming reaches the importer. Notes, metadata, previews, small originals and exclusions converge on all four. Large archived originals converge on Windows and Pi. Staging, caches, indexes, logs, locks and machine configuration stay local. WebDAV URL and username synchronize. Each device retains its own cache limit across restart. Each device requires its own password entry and recovers its encrypted login after a complete app restart.
 - A private WebDAV client can read notes, Incoming and archived objects. The shared-library credentials cannot access them. WebDAV excludes operational directories and rejects writes. One link activation opens the permanent original, then a completed cache hit, or downloads the recorded path. Verify actual progress, cancellation, byte counts and automatic opening on devices.
 - Exercise least-recently-used eviction on publication, one oversized original, individual removal, confirmed clear and restart with a damaged index. Active files and permanent originals survive cleanup.
 

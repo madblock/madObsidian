@@ -2,7 +2,7 @@ import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { generateKeyPairSync, privateDecrypt, publicEncrypt } from "node:crypto";
 import { DeviceCredentials, nativeRecord } from "../src/credentials";
-import { defaults, loadSettings, synchronizedSettings } from "../src/preferences";
+import { defaults, DeviceSettings, loadSettings, synchronizedSettings } from "../src/preferences";
 import { testConnection } from "../src/webdav";
 
 const destination = { baseUrl: "https://example.invalid/archive/", username: "fixture" };
@@ -24,7 +24,7 @@ export function windowsFixture() {
     };
     const open = () => new DeviceCredentials(() => nativeRecord({ localStorage, electron: { remote: { safeStorage } } },
         "win32", "fixture"));
-    return { open, disk, safeStorage };
+    return { open, disk, safeStorage, localStorage };
 }
 
 test("a fresh credential client recovers an encrypted record, replaces it and forgets it", async () => {
@@ -117,8 +117,9 @@ test("Android uses the registered native store, rejects a web implementation, an
 });
 
 test("settings load rewrites obsolete fields without reading their values and subsequent saves stay allowlisted", async () => {
-    const expected = { ...destination, capacityGB: 7 };
-    const obsolete = { ...expected, get password() { throw new Error("obsolete field was read"); }, authorization: password };
+    const expected = { ...destination };
+    const obsolete = { ...expected, get capacityGB() { throw new Error("obsolete capacity was read"); },
+        get password() { throw new Error("obsolete field was read"); }, authorization: password };
     let data: object = obsolete;
     let writes = 0;
     const plugin = { loadData: async () => data, saveData: async (clean: object) => { data = clean; writes++; } };
@@ -128,7 +129,44 @@ test("settings load rewrites obsolete fields without reading their values and su
     assert.deepEqual(data, expected);
     await loadSettings(plugin, prefs);
     assert.equal(writes, 1);
-    const dirty = { ...prefs, password, authorization: password, encryptionKey: password };
+    const dirty = { ...prefs, capacityGB: 7, password, authorization: password, encryptionKey: password };
     assert.deepEqual(JSON.parse(JSON.stringify(synchronizedSettings(dirty))), expected);
     assert.equal(synchronizedSettings({ ...dirty, baseUrl: "https://x:fixture-secret@example.invalid" }).baseUrl, "");
+});
+
+test("capacity is per device and vault, independent of login and synchronized changes", async t => {
+    const windows = windowsFixture(), phone = windowsFixture();
+    const first = new DeviceSettings(windows, "fixture"), second = new DeviceSettings(phone, "fixture");
+    const login = windows.open();
+    await login.replace(destination, password);
+    const encrypt = t.mock.method(windows.safeStorage, "encryptString");
+    const decrypt = t.mock.method(windows.safeStorage, "decryptString");
+    assert.equal(first.capacityGB * 1e9, 5_000_000_000);
+    first.capacityGB = 12.5;
+    assert.equal(second.capacityGB, 5);
+    second.capacityGB = 1.25;
+    assert.equal(new DeviceSettings(windows, "other-vault").capacityGB, 5);
+    assert.equal(new DeviceSettings(windows, "fixture").capacityGB, 12.5);
+    let shared = { ...destination, capacityGB: 99 };
+    await loadSettings({ loadData: async () => shared, saveData: async clean => { shared = clean; } }, { ...defaults });
+    assert.deepEqual(shared, destination);
+    assert.equal(first.capacityGB, 12.5);
+    assert.equal(second.capacityGB, 1.25);
+    assert.equal(encrypt.mock.callCount(), 0);
+    assert.equal(decrypt.mock.callCount(), 0);
+    assert.equal((await login.login(destination)).password, password);
+    await login.forget();
+    assert.equal(first.capacityGB, 12.5);
+});
+
+test("invalid limits and failed device writes preserve the last saved capacity", t => {
+    const device = windowsFixture();
+    const settings = new DeviceSettings(device, "fixture");
+    settings.capacityGB = 8;
+    for (const invalid of [0, -1, NaN, Infinity, 1e-12, 1e9]) {
+        assert.throws(() => { settings.capacityGB = invalid; }, /positive cache capacity/);
+    }
+    t.mock.method(device.localStorage, "setItem", () => { throw new Error("Storage unavailable"); });
+    assert.throws(() => { settings.capacityGB = 12; }, /Could not save/);
+    assert.equal(settings.capacityGB, 8);
 });

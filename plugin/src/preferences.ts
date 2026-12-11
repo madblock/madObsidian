@@ -4,7 +4,6 @@ import { baseUrl } from "./webdav";
 export const defaults = {
     baseUrl: "https://algol64.duckdns.org/madobsidian/",
     username: "madobsidian",
-    capacityGB: 5,
 };
 export type Preferences = typeof defaults;
 
@@ -14,13 +13,40 @@ export function synchronizedSettings(raw: Partial<Preferences> | null): Preferen
     if (typeof raw?.baseUrl === "string") {
         try { url = baseUrl(raw.baseUrl); } catch { url = ""; }
     }
-    const capacity = raw?.capacityGB;
     return {
         baseUrl: url,
         username: typeof raw?.username === "string" ? raw.username : defaults.username,
-        capacityGB: typeof capacity === "number" && capacity > 0 && Number.isSafeInteger(Math.round(capacity * 1e9))
-            ? capacity : defaults.capacityGB,
     };
+}
+
+const defaultCapacityGB = 5;
+
+function validCapacity(value: unknown): value is number {
+    if (typeof value !== "number") return false;
+    const bytes = Math.round(value * 1e9);
+    return bytes > 0 && Number.isSafeInteger(bytes);
+}
+
+export class DeviceSettings {
+    private readonly key: string;
+
+    constructor(private host: { localStorage: Pick<Storage, "getItem" | "setItem"> }, vaultId: string) {
+        this.key = "madobsidian-settings-" + vaultId;
+    }
+
+    get capacityGB(): number {
+        try {
+            const raw = this.host.localStorage.getItem(this.key);
+            const capacity = raw === null ? null : JSON.parse(raw)?.capacityGB;
+            return validCapacity(capacity) ? capacity : defaultCapacityGB;
+        } catch { return defaultCapacityGB; }
+    }
+
+    set capacityGB(value: number) {
+        if (!validCapacity(value)) throw new Error("Enter a positive cache capacity in GB.");
+        try { this.host.localStorage.setItem(this.key, JSON.stringify({ capacityGB: value })); }
+        catch { throw new Error("Could not save the cache capacity on this device."); }
+    }
 }
 
 export async function loadSettings(plugin: Pick<Plugin, "loadData" | "saveData">,

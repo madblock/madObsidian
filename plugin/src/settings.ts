@@ -1,7 +1,7 @@
 import { App, Modal, Notice, Plugin, PluginSettingTab, Setting } from "obsidian";
 import type { Cache } from "./cache";
 import type { DeviceCredentials } from "./credentials";
-import { Preferences, synchronizedSettings } from "./preferences";
+import { DeviceSettings, Preferences, synchronizedSettings } from "./preferences";
 import { baseUrl, testConnection } from "./webdav";
 
 export function formatSize(bytes: number) {
@@ -45,7 +45,7 @@ class ConfirmClear extends Modal {
 
 export class ArchiveSettings extends PluginSettingTab {
     private inventory?: HTMLElement;
-    constructor(app: App, private owner: Plugin, private prefs: Preferences, private cache: Cache,
+    constructor(app: App, private owner: Plugin, private prefs: Preferences, private deviceSettings: DeviceSettings, private cache: Cache,
         private credentials: DeviceCredentials) { super(app, owner); }
     private save() { return this.owner.saveData(synchronizedSettings(this.prefs)); }
     redisplay() { if (this.inventory) this.display(); }
@@ -110,17 +110,13 @@ export class ArchiveSettings extends PluginSettingTab {
                 throw error;
             } finally { clearTimeout(timer); b.setDisabled(false); }
         })));
-        new Setting(el).setName("Maximum cache size (GB)").setDesc("1 GB = 1,000,000,000 bytes. Applied at the next download.")
+        new Setting(el).setName("Maximum cache size on this device (GB)").setDesc("1 GB = 1,000,000,000 bytes. Applied at the next download.")
             .addText(t => {
-                t.setValue(String(this.prefs.capacityGB));
+                t.setValue(String(this.deviceSettings.capacityGB));
                 t.inputEl.type = "number";
                 t.inputEl.onchange = () => void this.report(async () => {
-                    const value = Number(t.getValue());
-                    if (!Number.isFinite(value) || value <= 0 || !Number.isSafeInteger(Math.round(value * 1e9))) {
-                        throw new Error("Enter a positive cache capacity in GB.");
-                    }
-                    this.prefs.capacityGB = value;
-                    await this.save();
+                    try { this.deviceSettings.capacityGB = Number(t.getValue()); }
+                    finally { t.setValue(String(this.deviceSettings.capacityGB)); }
                 });
             });
         this.inventory = el.createDiv();

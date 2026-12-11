@@ -4,7 +4,7 @@ import * as fs from "node:fs/promises";
 import { join } from "node:path";
 import { Cache } from "../src/cache";
 import { cacheRoot, originalMetadata } from "../src/lookup";
-import { defaults } from "../src/preferences";
+import { defaults, DeviceSettings } from "../src/preferences";
 import { windowsFixture } from "./credentials";
 import { baseUrl, download, originalUrl, testConnection } from "../src/webdav";
 
@@ -103,13 +103,17 @@ test("LRU, oversized entries, single removal and clear preserve the permanent tr
     assert.equal(await fs.readFile(permanent, "utf8"), "abc");
 });
 
-test("clearing the media cache preserves the device login and forgetting the login preserves cached media", async t => {
+test("clearing the media cache preserves the device capacity and login, and forgetting the login preserves cached media", async t => {
     const { cache, publish } = await fixture(t);
-    const { open } = windowsFixture();
+    const device = windowsFixture();
+    const { open } = device;
+    const settings = new DeviceSettings(device, "fixture");
+    settings.capacityGB = 2.5;
     await open().replace(prefs, prefs.password);
     await publish(1);
     await cache.remove();
     assert.deepEqual(await cache.list(), []);
+    assert.equal(settings.capacityGB, 2.5);
     assert.equal((await open().login(prefs)).password, prefs.password);
     await publish(2);
     await open().forget();

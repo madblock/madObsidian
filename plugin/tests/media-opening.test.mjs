@@ -40,6 +40,7 @@ for (const scenario of ["permanent", "cached", "download", "bridge missing", "br
             return modules[name];
         } });
         const plugin = new module.exports.default();
+        plugin.deviceSettings = { capacityGB: 1.25 };
         const id = "ad645da2-f1dc-4adf-885d-1172759aaa23";
         const name = scenario === "cached" ? "Кот [42]%# +.mp4" : "Кот [42]%# +.jpg";
         const cachePath = `.madobsidian-cache/${id}/${name}`;
@@ -54,7 +55,7 @@ for (const scenario of ["permanent", "cached", "download", "bridge missing", "br
         plugin.cache = {
             activate: (request, work) => work(request, new AbortController()),
             touch: async () => { events.push("touch"); },
-            publish: async () => { events.push("publish"); },
+            publish: async (_object, _bytes, limit) => { assert.equal(limit, 1_250_000_000); events.push("publish"); },
         };
         await plugin.openOriginal(id);
         if (windows) {
