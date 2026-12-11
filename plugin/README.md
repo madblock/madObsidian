@@ -1,6 +1,6 @@
 # Qualify Task 010 on Windows and Android
 
-The 0.4.0 importer and plugin workflow is user-accepted on both platforms. This develop build retains the 0.4.0 manifest until acceptance. Ordinary runtime checks can use the main vault. Use disposable fixtures in the temporary vault for destructive checks. [Operator setup](../docs/WEBDAV.md)
+Release 0.5.0 includes the user-accepted Windows and Android retrieval workflow. Ordinary runtime checks can use the main vault. Use disposable fixtures in the temporary vault for destructive checks. [Operator setup](../docs/WEBDAV.md)
 
 ## Client behavior
 
@@ -12,7 +12,7 @@ Fetch exposes streamed bytes and an AbortSignal in compatible browser runtimes. 
 
 The cache stages `.madobsidian-cache/UUID.part`, compares received and written sizes with metadata and renames into `UUID/original-filename`. A local `cache-index.json` stores access times. On first cache use each session, the plugin enumerates only the cache, recovers missing or invalid timestamps from file mtimes and removes abandoned stages. The default 5 GB means 5,000,000,000 bytes. Publication evicts the oldest inactive entries until the new file fits. A single oversized file may occupy the cache. Active files are protected; if they occupy required space, retry after the open or transfer finishes. Settings show local counts, bytes, filenames and per-file removal, plus confirmed Clear cache.
 
-Windows opens supported media through Electron and the associated application with a short notice. The Android candidate passes the literal vault-relative permanent or cache path to the host adapter's open method. A missing method or rejected launch displays a notice and falls back to the temporary cached-media viewer or the existing indexed-file opening path.
+Windows opens supported media through Electron and the associated application with a short notice. The Android plugin passes the literal vault-relative permanent or cache path to the host adapter's open method. A missing method or rejected launch displays a notice and falls back to the temporary cached-media viewer or the existing indexed-file opening path.
 
 ## Android opening evidence and qualification
 
@@ -22,7 +22,7 @@ The APK manifest registers the non-exported `md.obsidian.fileprovider` with URI 
 
 Physical Android qualification passed for opening both images and videos externally. The user observed a selection dialog with no option to remember the app. In the 1.15.1 APK the mobile branch of `App.openWithDefaultApp` ignores its optional boolean and calls the same adapter. The adapter passes only `directory` and `path` to `Filesystem.open`. The native method calls `startActivity` with the result of `Intent.createChooser(viewIntent, ...)` on every launch. The bundled bridge exposes no way to request direct implicit ACTION_VIEW with the content URI, MIME type and temporary grant. A direct launch would let Android use the default or sole handler and resolve ambiguity itself. [Android intent resolution](https://developer.android.com/training/basics/intents/sending)
 
-1. Let Syncthing finish syncing the two candidate plugin files, then fully restart Obsidian on Android. Record the device, Android, Obsidian and viewer versions. Use existing original links and identify cached entries in madObsidian settings.
+1. Let Syncthing finish syncing the two release plugin files, then fully restart Obsidian on Android. Record the device, Android, Obsidian and viewer versions. Use existing original links and identify cached entries in madObsidian settings.
 2. Tap a cached image once in Reading View. Choose the image viewer if prompted. Pinch to zoom and check that the full original opens. Return to Obsidian. Repeat in Live Preview, tapping the rendered link outside its editable selection. Count one icon and one launch or chooser per tap.
 3. Tap a cached video and select MX Player. Play and seek. Include a filename with Cyrillic, spaces and brackets in the image or video checks. Record the actual app offered and whether it could read the file.
 4. Online, tap **Download original** for an uncached item. Let the transfer finish. Check that the chooser or viewer opens automatically once and that the link now says **Open original**.

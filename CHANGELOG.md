@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- Retrieve missing originals over authenticated HTTPS with byte-count progress, cancellation, size-checked cache publication and automatic external opening on Windows and Android.
+- Persist downloaded originals in a device-local LRU cache with a configurable 5 GB default, oversized-file handling, individual removal and Clear cache.
+- Keep OS-encrypted WebDAV credentials and cache capacity on each device. Only the server URL and username synchronize.
+
 ## 0.4.0 — 2026-12-10
 
 - Released the Windows plugin and CLI together. New large-media imports, dry-run plans and recovery use `[original](obsidian://madobsidian?id=UUID)`.

@@ -1,6 +1,10 @@
 # Project progress
 
-The production release is `0.4.0` for the CLI and Windows plugin. The user confirmed the [Pi update](PI_UPDATE_0.4.0.md). Task 008 production deployment and the first production import are complete. The user supplied the following operational evidence. The unattended backup succeeded. Confirmation of a complete unattended backup and import is outstanding.
+Production release 0.5.0 includes authenticated HTTPS retrieval, byte-based progress and cancellation, received and staged size checks, publication of completed downloads and automatic opening. The persistent LRU cache supports a per-device 5,000,000,000-byte default, one oversized original, individual removal and Clear cache. Credentials and capacity stay outside the vault. Cache cleanup preserves them and the permanent archive.
+
+The user authorized release and reported Windows and Android retrieval, Windows associated viewers, Android external image and video opening through the chooser, independent encrypted credentials and completed password rotation. Transfer cancellation, cache publication and eviction have automated regression evidence. A full Windows Obsidian restart recovered the local capacity in an isolated vault. The final physical two-device capacity restart check, complete operational exclusions and a successful scheduled backup followed by import are still awaiting confirmation. The Pi update is operator-run. [Pi commands](PI_UPDATE_0.5.0.md) and [operational checks](WEBDAV.md)
+
+Windows release regression ran 158 Python tests in 218.182 seconds: 157 passed and one POSIX filename test skipped. Strict TypeScript checking, bundling and all 34 plugin tests passed. The Python wheel metadata, CLI, manifest, npm package and lockfile report 0.5.0. Import and recovery share the native original-link generator. Regression fixtures verify permanent originals survive cache removal and that importer discovery skips the cache.
 
 ## Task 008 deployment
 
